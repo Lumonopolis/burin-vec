@@ -1,0 +1,63 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "burin-vec"
+version = "0.1.0"
+description = "Zero-ML deterministic anisotropic flow-field copperplate, woodcut, laser slate & 3D CNC V-carve engraving vectorizer"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Lumonopolis" }]
+requires-python = ">=3.10"
+keywords = [
+    "engraving",
+    "copperplate",
+    "intaglio",
+    "woodcut",
+    "v-carve",
+    "cnc",
+    "gcode",
+    "plotter",
+    "svg",
+    "wasm",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: End Users/Desktop",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: C",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Multimedia :: Graphics",
+    "Topic :: Multimedia :: Graphics :: Graphics Conversion",
+]
+dependencies = [
+    "numpy>=1.24",
+    "pillow>=10.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/Lumonopolis/burin-vec"
+Repository = "https://github.com/Lumonopolis/burin-vec"
+Studio = "https://lumonopolis.github.io/burin-vec/"
+Issues = "https://github.com/Lumonopolis/burin-vec/issues"
+
+[project.scripts]
+burin-vec = "burin_vec.__main__:main"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["python"]
+
+[tool.setuptools.package-data]
+burin_vec = ["_accel.c"]

@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+*.so
+*.o
+*.egg-info/
+.venv/
+.pytest_cache/
+dist/
+dist-py/
+node_modules/
+uv.lock
+bench/results/*.png
+bench/results/studio_qa/
+!bench/results/gate1_summary.json

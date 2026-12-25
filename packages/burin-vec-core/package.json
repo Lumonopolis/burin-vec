@@ -1,0 +1,57 @@
+{
+  "name": "burin-vec-core",
+  "version": "0.1.0",
+  "description": "Zero-dependency deterministic anisotropic flow-field copperplate, woodcut, laser slate & 3D CNC V-carve engraving engine (22.2 KB WASM + pure TS).",
+  "author": "Lumonopolis",
+  "license": "MIT",
+  "homepage": "https://lumonopolis.github.io/burin-vec/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Lumonopolis/burin-vec.git",
+    "directory": "packages/burin-vec-core"
+  },
+  "bugs": {
+    "url": "https://github.com/Lumonopolis/burin-vec/issues"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./wasm": "./dist/burin_vec_accel.wasm"
+  },
+  "files": [
+    "dist",
+    "src",
+    "LICENSE",
+    "README.md"
+  ],
+  "keywords": [
+    "engraving",
+    "copperplate",
+    "intaglio",
+    "woodcut",
+    "v-carve",
+    "cnc",
+    "gcode",
+    "plotter",
+    "svg",
+    "wasm"
+  ],
+  "devDependencies": {
+    "typescript": "^5.7.0"
+  },
+  "scripts": {
+    "build": "tsc && cp src/burin_vec_accel.wasm dist/burin_vec_accel.wasm",
+    "prepack": "npm run build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/*.test.ts"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
