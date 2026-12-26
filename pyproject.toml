@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "burin-vec"
 version = "0.2.0"
-description = "Zero-ML deterministic anisotropic flow-field copperplate, woodcut, laser slate & 3D CNC V-carve engraving vectorizer"
+description = "Turn photographs into editable engraving strokes, pen-plotter paths, and 3D CNC V-carve G-code"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

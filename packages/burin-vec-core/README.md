@@ -1,16 +1,24 @@
 # `burin-vec-core`
 
-Zero-dependency TypeScript + freestanding `22.2 KB` WebAssembly engine for deterministic anisotropic flow-field copperplate, woodcut, laser slate, and multi-controller 3D CNC V-carve engraving.
+Zero-dependency TypeScript + freestanding `22.2 KiB` WebAssembly kernel that turns photographs into editable engraving strokes, pen-plotter/laser paths, and 4-controller 3D CNC V-carve G-code.
 
-- **Live Browser Studio:** https://lumonopolis.github.io/burin-vec/
-- **Repository:** https://github.com/Lumonopolis/burin-vec
+- **Browser Studio:** https://lumonopolis.github.io/burin-vec/
+- **Repository & Benchmarks:** https://github.com/Lumonopolis/burin-vec
 
-## Usage
+## Install
+
+Download `burin-vec-core-0.2.0.tgz` from [GitHub Releases](https://github.com/Lumonopolis/burin-vec/releases):
+
+```bash
+npm install ./burin-vec-core-0.2.0.tgz
+```
+
+## Quickstart
 
 ```ts
 import { loadBurinWasm, engraveImage, exportRibbonSvg, exportPlotterSvg, exportVcarveGcode } from "burin-vec-core";
 
-await loadBurinWasm(); // optional; falls back to 0-ULP identical pure-TS engine if skipped
+await loadBurinWasm(); // optional 22.2 KiB WASM kernel; falls back to identical pure-TS if skipped
 const res = engraveImage(grayUint8, width, height, {
   pitchPx: 3.6,
   crossAngleDeg: 62,
@@ -20,3 +28,7 @@ const res = engraveImage(grayUint8, width, height, {
 const svg = exportRibbonSvg(res);
 const gcode = exportVcarveGcode(res, { controller: "grbl", widthMm: 150, vbitAngleDeg: 60, units: "mm" });
 ```
+
+## License
+
+MIT
