@@ -2,9 +2,9 @@
 
 Turn a photograph into editable engraving strokes, a pen plot, or a V-carve toolpath. Draw a guide around a cheek or an eye to redirect the lines. Inspect the relief under a moving lamp before exporting.
 
-[Open the Studio](https://lumonopolis.github.io/burin-vec/) · [Watch the 26.4 s silent demonstration](docs/assets/burin-vec-showcase.mp4)
+[Open the Studio](https://lumonopolis.github.io/burin-vec/) · [Watch full-res 26.4 s demonstration (1280×720)](https://lumonopolis.github.io/burin-vec/showcase/)
 
-[![Walnut relief of Abraham Lincoln under raking light, with a 60° V-bit and 6.6 px pitch](docs/assets/studio-poster.png)](docs/assets/burin-vec-showcase.mp4)
+[![burin-vec engraving bench: Banknote proof, Flow Brush sculpting, walnut raking-light relief, tear-out risk and CNC G-code](docs/assets/burin-vec-showcase.webp)](https://lumonopolis.github.io/burin-vec/showcase/)
 
 The Studio processes images locally using a 22.2 KB WebAssembly kernel. The same C99 kernel runs natively in Python. A pure TypeScript implementation is available for runtimes without WebAssembly.
 
