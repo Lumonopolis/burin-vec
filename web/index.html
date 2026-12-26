@@ -1,238 +1,155 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>burin-vec — Copperplate, Woodcut &amp; 3D V-Carve Studio</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' rx='4' fill='%230d1016'/%3E%3Cpath d='M2 16C6 11 11 7 18 4' fill='none' stroke='%23d9a455' stroke-width='2.4' stroke-linecap='round'/%3E%3Cpath d='M5 18C9 13.5 13.5 10 18 8' fill='none' stroke='%23d9a455' stroke-width='1.4' stroke-linecap='round' opacity='0.7'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./styles.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#3b1f1d">
+  <title>BURIN·VEC — Engraving Studio</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M0 0H32V32H0Z' fill='%231f4d3a'/%3E%3Cpath d='M16 2L24 16L16 30L8 16Z' fill='%23edf1e8'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="engraving.css">
 </head>
 <body>
-  <div class="app-shell">
-    <header class="topbar">
-      <div class="topbar-group brand-group">
-        <span class="brand" aria-label="burin-vec">
-          <svg class="brand-mark" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
-            <path d="M2 16 C6 11 11 7 18 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
-            <path d="M3 11 C7 7 11 4.5 16 2.5" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity="0.6"/>
-            <path d="M5 18 C9 13.5 13.5 10 18 8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" opacity="0.75"/>
-          </svg>
-          <span class="brand-text">burin-vec</span>
-        </span>
-
-        <div class="segmented plate-tabs" role="tablist" aria-label="Sample plates">
-          <button type="button" class="seg-btn active" role="tab" aria-selected="true" aria-controls="stage" tabindex="0" data-plate="lincoln">Lincoln</button>
-          <button type="button" class="seg-btn" role="tab" aria-selected="false" aria-controls="stage" tabindex="-1" data-plate="vermeer">Vermeer</button>
-          <button type="button" class="seg-btn" role="tab" aria-selected="false" aria-controls="stage" tabindex="-1" data-plate="liberty">Liberty</button>
-        </div>
-
-        <label class="btn btn-subtle upload-btn" title="Open local image">
-          <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only" />
-          Upload
-        </label>
-
-        <button id="drawer-toggle" type="button" class="btn btn-subtle mobile-only" aria-expanded="false" aria-controls="control-panel">
-          Controls
-        </button>
-      </div>
-
-      <div class="topbar-group view-group">
-        <div class="segmented view-tabs" role="tablist" aria-label="View mode">
-          <button type="button" class="seg-btn active" role="tab" aria-selected="true" aria-controls="stage" tabindex="0" data-view="engraving">Engraving</button>
-          <button type="button" class="seg-btn" role="tab" aria-selected="false" aria-controls="stage" tabindex="-1" data-view="vcarve">3D V-Carve</button>
-          <button type="button" class="seg-btn" role="tab" aria-selected="false" aria-controls="stage" tabindex="-1" data-view="split">Split</button>
-          <button type="button" class="seg-btn" role="tab" aria-selected="false" aria-controls="stage" tabindex="-1" data-view="paths">Flow + Paths</button>
-        </div>
-      </div>
-
-      <div class="topbar-group export-group" role="group" aria-label="Exports">
-        <button type="button" class="btn btn-accent" id="exp-ribbon-svg" title="Copperplate Ribbon + Inkscape PowerStroke SVG">SVG</button>
-        <button type="button" class="btn" id="exp-plotter-svg" title="TSP-Sorted Multi-Layer Plotter/Laser SVG">Plotter</button>
-        <button type="button" class="btn" id="exp-gcode" title="3D V-Carve CNC Toolpath (GRBL / LinuxCNC / Mach3 / ShopBot)">G-Code</button>
-        <button type="button" class="btn" id="exp-png" title="High-Resolution PNG">PNG</button>
-      </div>
-    </header>
-
-    <div class="workspace">
-      <main id="stage" class="stage" role="tabpanel" aria-label="Engraving canvas">
-        <div id="canvas-wrap" class="canvas-wrap">
-          <canvas id="main-canvas"></canvas>
-          <div id="split-divider" class="split-divider hidden" role="slider" tabindex="0" aria-label="Split comparison position" aria-valuemin="5" aria-valuemax="95" aria-valuenow="50">
-            <div class="split-knob" aria-hidden="true">&#8596;</div>
-          </div>
-        </div>
-
-        <div id="drop-overlay" class="drop-overlay hidden" aria-hidden="true">
-          <span>Drop image to engrave locally</span>
-        </div>
-
-        <div id="busy-pill" class="hud-pill busy-pill hidden" role="status" aria-live="polite">Engraving…</div>
-
-        <div id="light-puck" class="light-puck hidden" role="slider" tabindex="0" aria-label="Raking light direction (drag to orbit, double-click to reset)" aria-valuemin="0" aria-valuemax="360" aria-valuenow="227" title="Drag to orbit raking PBR light · Double-click to reset">
-          <div class="light-ring" aria-hidden="true"></div>
-          <div id="light-dot" class="light-dot" aria-hidden="true"></div>
-          <span class="light-tag" aria-hidden="true">Light</span>
-        </div>
-
-        <div class="hud-bottom">
-          <div id="attrib-pill" class="hud-pill attrib-pill"></div>
-          <div class="hud-right">
-            <div class="zoom-bar" role="group" aria-label="Canvas zoom">
-              <button type="button" id="zoom-out" class="icon-btn" aria-label="Zoom out">&minus;</button>
-              <button type="button" id="zoom-fit" class="icon-btn zoom-readout" aria-label="Reset zoom">Fit</button>
-              <button type="button" id="zoom-in" class="icon-btn" aria-label="Zoom in">+</button>
-            </div>
-            <div id="metrics-pill" class="hud-pill metrics-pill" aria-live="polite"></div>
-          </div>
-        </div>
-      </main>
-
-      <div id="drawer-scrim" class="drawer-scrim hidden" aria-hidden="true"></div>
-
-      <aside id="control-panel" class="panel" aria-label="Engraving controls">
-        <div class="panel-head mobile-only">
-          <span class="panel-title">Controls</span>
-          <button id="drawer-close" type="button" class="icon-btn" aria-label="Close controls">&times;</button>
-        </div>
-
-        <section class="panel-sec">
-          <div class="sec-label">Craft Preset</div>
-          <div class="preset-grid" role="group" aria-label="Craft presets">
-            <button type="button" class="preset-btn active" aria-pressed="true" data-preset="banknote">Banknote</button>
-            <button type="button" class="preset-btn" aria-pressed="false" data-preset="copperplate">Copperplate</button>
-            <button type="button" class="preset-btn" aria-pressed="false" data-preset="woodcut">Woodcut</button>
-            <button type="button" class="preset-btn" aria-pressed="false" data-preset="vcarve">3D V-Carve</button>
-          </div>
-        </section>
-
-        <section class="panel-sec">
-          <div class="sec-label">Engraving Parameters</div>
-
-          <label class="ctrl">
-            <span class="ctrl-row"><span>Line Pitch</span><output id="val-pitch" for="sl-pitch">3.6 px</output></span>
-            <input id="sl-pitch" type="range" min="2.6" max="11.0" step="0.2" value="3.6" />
-          </label>
-
-          <label class="ctrl">
-            <span class="ctrl-row"><span>Flow Smoothing</span><output id="val-flow" for="sl-flow">0.90</output></span>
-            <input id="sl-flow" type="range" min="0" max="1" step="0.02" value="0.90" />
-          </label>
-
-          <label class="ctrl">
-            <span class="ctrl-row"><span>Cross-Hatch Depth</span><output id="val-cross" for="sl-cross">0.72</output></span>
-            <input id="sl-cross" type="range" min="0" max="1" step="0.02" value="0.72" />
-          </label>
-
-          <label class="ctrl">
-            <span class="ctrl-row"><span>Contrast / Gamma</span><output id="val-gamma" for="sl-gamma">1.00</output></span>
-            <input id="sl-gamma" type="range" min="0.55" max="1.65" step="0.03" value="1.00" />
-          </label>
-
-          <label class="ctrl">
-            <span class="ctrl-row"><span>Burin Swell</span><output id="val-width" for="sl-width">1.00&times;</output></span>
-            <input id="sl-width" type="range" min="0.55" max="1.45" step="0.05" value="1.00" />
-          </label>
-
-          <div class="tool-row three-tool" role="group" aria-label="Tone and sculpting brushes">
-            <button type="button" id="btn-invert" class="preset-btn tool-btn" aria-pressed="false" title="Invert tone for dark slate / anodized laser &amp; rubber stamps">Invert</button>
-            <button type="button" id="btn-flow-brush" class="preset-btn tool-btn" aria-pressed="false" title="Drag on canvas to steer engraving flow">Flow Brush</button>
-            <button type="button" id="btn-detail-brush" class="preset-btn tool-btn" aria-pressed="false" title="Paint focus zones for tighter micro-detail &amp; richer hatching">Detail</button>
-          </div>
-
-          <div id="flow-guide-bar" class="guide-bar hidden" role="group" aria-label="Sculpting brush actions">
-            <span id="guide-count" class="guide-count">Drag canvas to steer flow</span>
-            <div class="guide-actions">
-              <button type="button" id="guide-undo" class="btn btn-mini" disabled>Undo</button>
-              <button type="button" id="guide-clear" class="btn btn-mini" disabled>Clear</button>
-            </div>
-          </div>
-        </section>
-
-        <section class="panel-sec">
-          <div class="sec-label">3D V-Carve CAM</div>
-
-          <div class="ctrl">
-            <span class="ctrl-row"><span>V-Bit Angle</span><output id="val-vbit">60&deg;</output></span>
-            <div class="segmented full-seg" role="group" aria-label="V-Bit angle">
-              <button type="button" class="seg-btn" aria-pressed="false" data-vbit="30">30&deg;</button>
-              <button type="button" class="seg-btn active" aria-pressed="true" data-vbit="60">60&deg;</button>
-              <button type="button" class="seg-btn" aria-pressed="false" data-vbit="90">90&deg;</button>
-            </div>
-          </div>
-
-          <div class="ctrl">
-            <span class="ctrl-row"><span>Stock Material</span></span>
-            <div class="segmented five-seg" role="group" aria-label="Relief material">
-              <button type="button" class="seg-btn active" aria-pressed="true" data-mat="brass">Brass</button>
-              <button type="button" class="seg-btn" aria-pressed="false" data-mat="walnut">Walnut</button>
-              <button type="button" class="seg-btn" aria-pressed="false" data-mat="maple">Maple</button>
-              <button type="button" class="seg-btn" aria-pressed="false" data-mat="slate">Slate</button>
-              <button type="button" class="seg-btn" aria-pressed="false" data-mat="rag">Rag</button>
-            </div>
-          </div>
-
-          <div class="cam-grid">
-            <label class="cam-field">
-              <span class="cam-lbl">Controller</span>
-              <select id="cam-controller" class="cam-select" aria-label="CNC controller dialect">
-                <option value="grbl" selected>GRBL (.nc)</option>
-                <option value="linuxcnc">LinuxCNC (.ngc)</option>
-                <option value="mach3">Mach3/4 (.tap)</option>
-                <option value="shopbot">ShopBot (.sbp)</option>
-              </select>
-            </label>
-            <div class="cam-field">
-              <span class="cam-lbl">Units</span>
-              <div class="segmented two-seg cam-units-seg" role="group" aria-label="G-Code units">
-                <button type="button" class="seg-btn active" aria-pressed="true" data-units="mm">mm</button>
-                <button type="button" class="seg-btn" aria-pressed="false" data-units="in">in</button>
-              </div>
-            </div>
-            <label class="cam-field">
-              <span class="cam-lbl">Width (<span data-u-len>mm</span>)</span>
-              <input id="cam-width" class="cam-input" type="number" min="5" max="5000" step="any" value="150" />
-            </label>
-            <div class="cam-field">
-              <span class="cam-lbl">Height (<span data-u-len>mm</span>)</span>
-              <output id="cam-height" for="cam-width" class="cam-readonly">180.0</output>
-            </div>
-            <label class="cam-field">
-              <span class="cam-lbl">Max Depth (<span data-u-len>mm</span>)</span>
-              <input id="cam-depth" class="cam-input" type="number" min="0.05" max="50" step="any" value="2" />
-            </label>
-            <label class="cam-field">
-              <span class="cam-lbl">Stepdown (<span data-u-len>mm</span>)</span>
-              <input id="cam-stepdown" class="cam-input" type="number" min="0" max="50" step="any" value="0" title="0 = single pass" />
-            </label>
-            <label class="cam-field">
-              <span class="cam-lbl">Safe Z (<span data-u-len>mm</span>)</span>
-              <input id="cam-safez" class="cam-input" type="number" min="0.5" max="100" step="any" value="5" />
-            </label>
-            <label class="cam-field">
-              <span class="cam-lbl">Spindle RPM</span>
-              <input id="cam-rpm" class="cam-input" type="number" min="0" max="60000" step="100" value="12000" title="0 omits M3/M5" />
-            </label>
-            <label class="cam-field">
-              <span class="cam-lbl">Feed (<span data-u-feed>mm/m</span>)</span>
-              <input id="cam-feed" class="cam-input" type="number" min="10" max="20000" step="any" value="900" />
-            </label>
-            <label class="cam-field">
-              <span class="cam-lbl">Plunge (<span data-u-feed>mm/m</span>)</span>
-              <input id="cam-plunge" class="cam-input" type="number" min="5" max="10000" step="any" value="300" />
-            </label>
-          </div>
-
-          <div class="cam-stats-row">
-            <div id="cam-stats" class="cam-summary" aria-live="polite"></div>
-            <button type="button" id="btn-tearout-map" class="btn btn-tearout" aria-pressed="false" title="Overlay visual red wood tear-out / ridge-collapse heatmap on 3D relief">Tear-Out</button>
-          </div>
-          <div id="cam-tearout" class="cam-warn hidden" role="status" aria-live="polite"></div>
-          <div id="cam-notice" class="cam-notice">CSG-simulated toolpath &mdash; air-cut / scrap-test first.</div>
-        </section>
-      </aside>
-    </div>
+<main id="bench" class="bench">
+  <h1 aria-label="burin-vec">BURIN·VEC</h1>
+  <button class="ct" id="upload">Upload</button>
+  <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+  <div id="views" role="tablist" aria-label="View">
+    <button class="ct" role="tab" aria-controls="stage" data-view="engraving">Proof</button>
+    <button class="ct" role="tab" aria-controls="stage" data-view="vcarve">Plate</button>
+    <button class="ct" role="tab" aria-controls="stage" data-view="split">Split</button>
+    <button class="ct" role="tab" aria-controls="stage" data-view="paths">Paths</button>
   </div>
-
-  <script type="module" src="./app.js"></script>
+  <section id="stage" data-mode="engraving" aria-label="Engraving">
+    <div id="ring" hidden>
+      <svg viewBox="-360 -360 720 720" aria-hidden="true">
+        <circle r="360" stroke="currentColor" stroke-dasharray="1 6" stroke-width="1.2" fill="none"/>
+        <g id="ticks" stroke="currentColor"></g>
+      </svg>
+      <div id="bag"></div>
+    </div>
+    <div id="canvas-wrap">
+      <canvas id="main-canvas" aria-label="Engraving preview"></canvas>
+      <div id="split-divider" class="hidden" tabindex="0" role="slider" aria-label="Reference share" aria-valuemin="5" aria-valuemax="95"></div>
+    </div>
+    <div id="light-puck" tabindex="0" role="slider" aria-label="Raking light angle" aria-valuemin="-180" aria-valuemax="180" hidden>
+      <svg viewBox="-24 -24 48 48" aria-hidden="true">
+        <defs>
+          <linearGradient id="glass" x1="0" x2="0.1" y1="0" y2="1">
+            <stop stop-color="#153e2e"/><stop offset=".2" stop-color="#327452"/><stop offset=".55" stop-color="#1f5a3f"/><stop offset="1" stop-color="#0a3627"/>
+          </linearGradient>
+        </defs>
+        <path d="M14 -11 L64 -40 M14 11 L64 40" stroke="#f2c14e" stroke-opacity=".6" stroke-width="1.5" stroke-dasharray="3 4"/>
+        <circle cx="-12" r="5" fill="#c79a41" stroke="#493b25"/>
+        <path d="M-8 -21 Q13 -21 17 0 Q13 21 -8 21 Z" fill="url(#glass)" stroke="#092b1a" stroke-width="1.8"/>
+        <path d="M-5 -16 Q10 -15 12 -2" stroke="#ecffef" opacity=".65" fill="none" stroke-width="2"/>
+        <path d="M-8 -20V20" stroke="#d9ba7c" stroke-width="1.6"/>
+      </svg>
+    </div>
+    <div id="drop-overlay" class="hidden">Drop a photograph</div>
+  </section>
+  <div id="zoom" class="row">
+    <button class="ct" id="zoom-out" aria-label="Zoom out">−</button>
+    <button class="ct" id="zoom-fit">Fit</button>
+    <button class="ct" id="zoom-in" aria-label="Zoom in">+</button>
+  </div>
+  <div id="caption"></div>
+  <div id="subjects" role="tablist" aria-label="Subject">
+    <button role="tab" data-plate="lincoln" aria-controls="stage"><img alt="" src="demos/lincoln_1863.png">lincoln</button>
+    <button role="tab" data-plate="vermeer" aria-controls="stage"><img alt="" src="demos/pearl_earring_vermeer.png">vermeer</button>
+    <button role="tab" data-plate="liberty" aria-controls="stage"><img alt="" src="demos/statue_of_liberty.png">liberty</button>
+  </div>
+  <output id="message" aria-live="polite"></output>
+  <section id="pull" aria-label="Exports">
+    <h2>Pull</h2>
+    <button class="ct" id="exp-ribbon-svg">SVG ribbon</button>
+    <button class="ct" id="exp-plotter-svg">SVG plotter</button>
+    <button class="ct" id="exp-gcode">G-code</button>
+    <button class="ct" id="exp-png">PNG</button>
+  </section>
+  <aside id="control-panel" class="sheet" aria-label="Engraving controls">
+    <section id="craft">
+      <h2>Craft</h2>
+      <div id="tools">
+        <button class="ct" data-preset="banknote">Banknote</button>
+        <button class="ct" data-preset="copperplate">Copper</button>
+        <button class="ct" data-preset="woodcut">Woodcut</button>
+        <button class="ct" data-preset="vcarve">V-carve</button>
+      </div>
+    </section>
+    <section id="engraving">
+      <h2>Engraving</h2>
+      <div id="sliders">
+        <div id="sl-pitch" data-label="Line pitch" min="2.6" max="11" step="0.2" value="3.6"></div>
+        <div id="sl-flow" data-label="Flow" min="0" max="1" step="0.02" value="0.9"></div>
+        <div id="sl-cross" data-label="Cross-hatch" min="0" max="1" step="0.02" value="0.72"></div>
+        <div id="sl-gamma" data-label="Gamma" min="0.55" max="1.65" step="0.03" value="1"></div>
+        <div id="sl-width" data-label="Swell" min="0.55" max="1.45" step="0.05" value="1"></div>
+      </div>
+    </section>
+    <section id="brush">
+      <div id="modes">
+        <button class="ct" id="btn-flow-brush">Flow brush</button>
+        <button class="ct" id="btn-detail-brush">Detail</button>
+        <button class="ct" id="btn-invert">Invert</button>
+      </div>
+      <div id="flow-guide-bar" class="row">
+        <span id="guide-count"></span>
+        <button id="guide-undo" class="ct">Undo</button>
+        <button id="guide-clear" class="ct">Clear</button>
+      </div>
+    </section>
+    <section id="carve">
+      <div class="row"><h2>Carve</h2><button class="ct" id="btn-tearout-map">Tear-out</button></div>
+      <div id="materials">
+        <div id="bits" aria-label="V-bit">
+          <button class="ct" data-vbit="30">30°</button>
+          <button class="ct" data-vbit="60">60°</button>
+          <button class="ct" data-vbit="90">90°</button>
+        </div>
+        <div id="stocks" aria-label="Stock">
+          <button data-mat="brass">brass</button>
+          <button data-mat="walnut">walnut</button>
+          <button data-mat="maple">maple</button>
+          <button data-mat="slate">slate</button>
+          <button data-mat="rag">rag</button>
+        </div>
+      </div>
+      <div id="risk" hidden>
+        <div id="legend"><span>&lt; 0.35 mm</span><span>&lt; 0.65 mm</span><output id="risk-percent"></output></div>
+        <p id="cam-tearout"></p>
+      </div>
+    </section>
+    <section id="work">
+      <button id="work-toggle" aria-expanded="false" aria-controls="order">
+        <span class="sc">Work order</span><span id="summary" class="num"></span>
+      </button>
+      <div id="order" hidden>
+        <div id="machine" class="row">
+          <select id="cam-controller" aria-label="Controller">
+            <option value="grbl">GRBL .nc</option>
+            <option value="linuxcnc">LinuxCNC .ngc</option>
+            <option value="mach3">Mach3/4 .tap</option>
+            <option value="shopbot">ShopBot .sbp</option>
+          </select>
+          <button class="ct" data-units="mm">mm</button><button class="ct" data-units="in">in</button>
+        </div>
+        <div id="settings">
+          <label>Width<input class="num" type="number" inputmode="decimal" id="cam-width" step="any"></label>
+          <label>Height<input class="num" type="number" inputmode="decimal" id="cam-height" step="any"></label>
+          <label>Max depth<input class="num" type="number" inputmode="decimal" id="cam-depth" step="any"></label>
+          <label title="Zero for a single pass">Stepdown<input class="num" type="number" inputmode="decimal" id="cam-stepdown" step="any"></label>
+          <label>Safe Z<input class="num" type="number" inputmode="decimal" id="cam-safez" step="any"></label>
+          <label title="RPM, zero omits M3 and M5">Spindle<input class="num" type="number" inputmode="numeric" id="cam-rpm" min="0" max="60000" step="100"></label>
+          <label title="Length per minute">Feed<input class="num" type="number" inputmode="decimal" id="cam-feed" step="any"></label>
+          <label title="Length per minute">Plunge<input class="num" type="number" inputmode="decimal" id="cam-plunge" step="any"></label>
+        </div>
+        <output id="cam-stats"></output>
+      </div>
+      <p id="safety">simulated toolpath — air-cut first</p>
+    </section>
+  </aside>
+</main>
+<script type="module" src="app.js"></script>
 </body>
 </html>

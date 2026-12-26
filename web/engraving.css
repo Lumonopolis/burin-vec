@@ -1,0 +1,126 @@
+#tools [data-preset], #bits [data-vbit] {
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+  gap: 2px;
+}
+#tools [data-preset] {
+  height: 92px;
+  font-size: 9.5px;
+  line-height: 12px;
+  letter-spacing: .105em;
+}
+#tools svg {
+  width: 46px;
+  height: 70px;
+  transition: transform 120ms ease-out;
+}
+#tools [aria-pressed=true] svg { transform: translateY(-4px); }
+#bits [data-vbit] {
+  height: 54px;
+  font-size: 12.5px;
+  line-height: 14px;
+  letter-spacing: .02em;
+  font-variation-settings: "opsz" 24;
+  font-variant-numeric: lining-nums;
+}
+#bits svg { width: 100%; height: 30px; }
+#stocks [data-mat] {
+  min-width: 0;
+  height: 54px;
+  border: none;
+  background: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  color: var(--green);
+  font: 700 11px/12px BM, serif;
+  text-transform: uppercase;
+  font-variation-settings: "opsz" 11;
+  letter-spacing: .02em;
+}
+#stocks canvas {
+  width: min(31px, calc(100% - 6px));
+  height: 36px;
+  border-radius: 1.5px;
+  box-shadow: 0 1px 2px #0004;
+  border: 1px solid #1f4d3a1a;
+}
+#stocks [aria-pressed=true] canvas {
+  outline: 2.4px solid var(--green);
+  outline-offset: 2px;
+}
+#stocks [data-mat]:active canvas { transform: translateY(1px); }
+#sliders [role=slider] {
+  height: 40px;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  cursor: ew-resize;
+  color: var(--green);
+}
+#sliders [role=slider]:focus-visible {
+  outline: 1.5px dashed var(--green);
+  outline-offset: 0;
+}
+.wave-caption {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  height: 18px;
+  pointer-events: none;
+}
+.wave-caption > span {
+  font: 600 12.5px/18px BM, serif;
+  font-variation-settings: "opsz" 11;
+  text-transform: uppercase;
+  letter-spacing: .16em;
+}
+.wave-caption output {
+  font: 500 19px/18px BM, serif;
+  font-variation-settings: "opsz" 30;
+  font-variant-numeric: lining-nums;
+}
+.wave-track {
+  position: relative;
+  height: 22px;
+  --split: calc(10px + (100% - 20px) * var(--fraction));
+}
+.wave-lines {
+  position: absolute;
+  top: 3px;
+  width: 100%;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: .8;
+}
+.wave-lines use:first-of-type { clip-path: inset(0 calc(100% - var(--split)) 0 0); }
+.wave-lines use:last-of-type { clip-path: inset(0 0 0 var(--split)); opacity: .35; }
+.wave-range { position: absolute; inset: 0 10px; }
+.wave-index {
+  position: absolute;
+  left: calc(100% * var(--fraction));
+  width: 16px;
+  height: 22px;
+  transform: translateX(-50%);
+  fill: currentColor;
+  stroke: var(--paper);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+@media (max-width:980px) {
+  #tools [data-preset] { font-size: clamp(8px,2.4vw,9.5px); }
+  #bits [data-vbit] { height: 56px; }
+  #stocks [data-mat] { height: 64px; font-size: 8.5px; letter-spacing: .13em; }
+  #stocks canvas { width: calc(100% - 6px); height: 45px; }
+  #sliders [role=slider] { height: 48px; }
+  .wave-caption { height: 21px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  #tools svg { transition: none; }
+}

@@ -1,3 +1,5 @@
+import { cacheFinish, relight } from "./relight.js";
+import { mountEngraving } from "./engraving.js";
 import {
   engraveImage,
   estimateVcarveStats,
@@ -15,7 +17,7 @@ const PLATES = {
     label: "Lincoln",
     src: "./demos/lincoln_1863.png",
     attribTitle: "Abraham Lincoln",
-    attribDetail: "Alexander Gardner, 1863 · Public Domain",
+    attribDetail: "Alexander Gardner, 1863 · public domain",
     attribUrl: "https://commons.wikimedia.org/wiki/File:Abraham_Lincoln_O-77_matte_collodion_print.jpg",
   },
   vermeer: {
@@ -23,7 +25,7 @@ const PLATES = {
     label: "Vermeer",
     src: "./demos/pearl_earring_vermeer.png",
     attribTitle: "Girl with a Pearl Earring",
-    attribDetail: "Vermeer, c. 1665 · Public Domain",
+    attribDetail: "Vermeer, c. 1665 · public domain",
     attribUrl: "https://commons.wikimedia.org/wiki/File:1665_Girl_with_a_Pearl_Earring.jpg",
   },
   liberty: {
@@ -31,7 +33,7 @@ const PLATES = {
     label: "Liberty",
     src: "./demos/statue_of_liberty.png",
     attribTitle: "Statue of Liberty",
-    attribDetail: "Wikimedia Commons · Public Domain",
+    attribDetail: "Wikimedia Commons · public domain",
     attribUrl: "https://commons.wikimedia.org/wiki/File:Statue_of_Liberty_7.jpg",
   },
 };
@@ -166,6 +168,7 @@ const state = {
   engravingCanvas: document.createElement("canvas"),
   engravingKey: "",
   reliefCanvas: document.createElement("canvas"),
+  surface: null,
   reliefZBuf: null,
   reliefZKey: "",
   reliefKey: "",
@@ -175,23 +178,23 @@ const state = {
   pathsKey: "",
 };
 
+mountEngraving();
 const el = {
-  topbar: document.querySelector(".topbar"),
+  message: document.getElementById("message"),
+  caption: document.getElementById("caption"),
+  ring: document.getElementById("ring"),
+  risk: document.getElementById("risk"),
+  riskPercent: document.getElementById("risk-percent"),
+  work: document.getElementById("work-toggle"),
+  order: document.getElementById("order"),
+  summary: document.getElementById("summary"),
   stage: document.getElementById("stage"),
   canvasWrap: document.getElementById("canvas-wrap"),
   canvas: document.getElementById("main-canvas"),
   splitDivider: document.getElementById("split-divider"),
   dropOverlay: document.getElementById("drop-overlay"),
-  busyPill: document.getElementById("busy-pill"),
   lightPuck: document.getElementById("light-puck"),
-  lightDot: document.getElementById("light-dot"),
-  attribPill: document.getElementById("attrib-pill"),
-  metricsPill: document.getElementById("metrics-pill"),
   fileInput: document.getElementById("file-input"),
-  panel: document.getElementById("control-panel"),
-  scrim: document.getElementById("drawer-scrim"),
-  drawerToggle: document.getElementById("drawer-toggle"),
-  drawerClose: document.getElementById("drawer-close"),
   zoomOut: document.getElementById("zoom-out"),
   zoomFit: document.getElementById("zoom-fit"),
   zoomIn: document.getElementById("zoom-in"),
@@ -200,12 +203,6 @@ const el = {
   slCross: document.getElementById("sl-cross"),
   slGamma: document.getElementById("sl-gamma"),
   slWidth: document.getElementById("sl-width"),
-  valPitch: document.getElementById("val-pitch"),
-  valFlow: document.getElementById("val-flow"),
-  valCross: document.getElementById("val-cross"),
-  valGamma: document.getElementById("val-gamma"),
-  valWidth: document.getElementById("val-width"),
-  valVbit: document.getElementById("val-vbit"),
   btnInvert: document.getElementById("btn-invert"),
   btnFlowBrush: document.getElementById("btn-flow-brush"),
   btnDetailBrush: document.getElementById("btn-detail-brush"),
@@ -237,62 +234,56 @@ function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
 }
 
-function setBusy(on, text = "Engraving…", autoClearMs = 0) {
-  window.clearTimeout(state.busyTimer);
-  state.busyTimer = 0;
-  el.busyPill.textContent = text;
-  el.busyPill.classList.toggle("hidden", !on);
-  if (on && autoClearMs > 0) {
-    state.busyTimer = window.setTimeout(() => {
-      state.busyTimer = 0;
-      el.busyPill.classList.add("hidden");
-    }, autoClearMs);
+let revision = 0;
+let error = "";
+let lightAngle = -135;
+Object.defineProperty(window, "__burinStats", {
+  get() {
+    const {wasmReady, viewMode, plateId, preset, material, tearoutFragilePct, showTearoutMap,
+      zoom, lastMs, width, height, brushMode, splitRatio, customName} = state;
+    return {wasmReady, wasmBytes: getLoadedWasmByteLength(), viewMode, plateId, preset, material,
+      tearoutFragilePct, showTearoutMap, zoom, lastMs, width, height, lightAngle, revision,
+      brushMode, splitRatio, customName, strokes: state.result?.strokes.length || 0,
+      guideCount: state.sculptHistory.length, pitchPx: state.params.pitchPx,
+      loading: state.loadingPlate || state.needsEngrave, error};
   }
+});
+
+function message(text = "") {
+  window.clearTimeout(state.busyTimer);
+  el.message.textContent = text;
+  el.message.title = text;
+  if (text) state.busyTimer = window.setTimeout(() => message(), 2500);
+}
+
+function reportError(text) {
+  error = text;
+  message(text);
 }
 
 function updateAttribution() {
   const plate = PLATES[state.plateId];
-  el.attribPill.textContent = "";
   if (plate && !state.customName) {
     const link = document.createElement("a");
     link.href = plate.attribUrl;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
-    link.textContent = plate.attribTitle;
-    el.attribPill.append(link, document.createTextNode(` · ${plate.attribDetail}`));
-    el.attribPill.classList.remove("hidden");
-  } else if (state.customName) {
-    el.attribPill.textContent = `${state.customName} · ${state.width}×${state.height} · Local WASM`;
-    el.attribPill.classList.remove("hidden");
+    link.textContent = plate.attribTitle + " · " + plate.attribDetail;
+    el.caption.replaceChildren(link);
   } else {
-    el.attribPill.classList.add("hidden");
+    el.caption.textContent = state.customName + " · " + state.width + " × " + state.height;
   }
 }
 
-function updateMetrics() {
-  if (!state.result) {
-    el.metricsPill.textContent = "";
-    return;
-  }
-  const nStrokes = state.result.strokes.length.toLocaleString();
-  const nCubics = state.result.strokes.reduce((a, s) => a + s.cubics.length, 0).toLocaleString();
-  const ms = Math.round(state.lastMs);
-  const compact = window.innerWidth <= 900;
-  const wasmKb = (getLoadedWasmByteLength() / 1024).toFixed(1);
-  const eng = state.wasmReady ? (compact ? "WASM" : `${wasmKb} KB WASM`) : "TS";
-  el.metricsPill.textContent = compact
-    ? `${nStrokes} strokes · ${ms} ms · ${eng}`
-    : `${nStrokes} strokes · ${nCubics} cubics · ${ms} ms (${eng})`;
-}
-
+const grouped = n => n.toLocaleString("en-US").replaceAll(",", " ");
 function formatDuration(minutes) {
   const totalSec = Math.max(1, Math.round(minutes * 60));
   const hrs = Math.floor(totalSec / 3600);
   const mins = Math.floor((totalSec % 3600) / 60);
   const secs = totalSec % 60;
-  if (hrs > 0) return `~${hrs}h ${mins}m`;
-  if (mins > 0) return `~${mins}m ${secs}s`;
-  return `~${secs}s`;
+  if (hrs) return "≈ " + hrs + " h " + String(mins).padStart(2, "0");
+  if (mins) return "≈ " + mins + " min " + secs + " s";
+  return "≈ " + secs + " s";
 }
 
 function getCamExportOptions() {
@@ -321,18 +312,10 @@ function activeEngravingColors() {
 function syncCamInputs(skipEl = null) {
   const isIn = state.cam.units === "in";
   const sc = isIn ? 1.0 / MM_PER_IN : 1.0;
-  const uLen = isIn ? "in" : "mm";
-  const uFeed = isIn ? "ipm" : "mm/m";
 
-  document.querySelectorAll("[data-u-len]").forEach((n) => {
-    n.textContent = uLen;
-  });
-  document.querySelectorAll("[data-u-feed]").forEach((n) => {
-    n.textContent = uFeed;
-  });
   document.querySelectorAll("[data-units]").forEach((btn) => {
     const active = btn.dataset.units === state.cam.units;
-    btn.classList.toggle("active", active);
+
     btn.setAttribute("aria-pressed", String(active));
   });
   if (el.camController && el.camController !== skipEl) {
@@ -357,41 +340,40 @@ function syncCamInputs(skipEl = null) {
   if (el.camRpm !== skipEl) el.camRpm.value = String(state.cam.spindleRpm);
 
   const aspect = state.width > 0 ? state.height / state.width : 1.2;
-  const hDisp = state.cam.widthMm * aspect * sc;
-  el.camHeight.textContent = hDisp.toFixed(isIn ? 2 : 1);
+  setNum(el.camHeight, state.cam.widthMm * aspect * sc, isIn ? 2 : 1, 5 * aspect * sc, 5000 * aspect * sc);
+}
+
+function setWorkOrder(open) {
+  el.work.setAttribute("aria-expanded", String(open));
+  el.order.hidden = !open;
 }
 
 function updateCamStats() {
-  const isIn = state.cam.units === "in";
-  const sc = isIn ? 1.0 / MM_PER_IN : 1.0;
-  const aspect = state.width > 0 ? state.height / state.width : 1.2;
-  el.camHeight.textContent = (state.cam.widthMm * aspect * sc).toFixed(isIn ? 2 : 1);
-
-  if (!state.result) {
-    el.camStats.textContent = "";
-    el.camTearout.classList.add("hidden");
-    return;
-  }
+  const inch = state.cam.units === "in";
+  const sc = inch ? 1 / MM_PER_IN : 1;
+  const aspect = state.width ? state.height / state.width : 1.2;
+  const length = mm => Number((mm * sc).toFixed(inch ? 2 : 1));
+  const width = length(state.cam.widthMm);
+  const height = length(state.cam.widthMm * aspect);
+  if (document.activeElement !== el.camHeight) el.camHeight.value = height;
+  if (document.activeElement !== el.camWidth) el.camWidth.value = width;
+  if (!state.result) return;
   const st = estimateVcarveStats(state.result, getCamExportOptions());
-  if (st.passCount === 0) {
-    el.camStats.textContent = `Z 0 ${isIn ? "in" : "mm"} · 0 cuts`;
-    el.camTearout.classList.add("hidden");
-    return;
-  }
-  const zStr = isIn ? `${(st.maxActualDepthMm * sc).toFixed(3)} in` : `${st.maxActualDepthMm.toFixed(2)} mm`;
-  const countLbl = state.cam.stepdownMm > 0 ? `${st.passCount.toLocaleString()} passes` : `${st.passCount.toLocaleString()} cuts`;
-  el.camStats.textContent = `Z -${zStr} · ${countLbl} · ${formatDuration(st.estMinutes)}`;
-
-  if (st.tearoutRisk === "high" || st.tearoutRisk === "caution") {
-    const pStr = isIn ? `${(st.pitchMm * sc).toFixed(3)} in` : `${st.pitchMm.toFixed(2)} mm`;
-    const rStr = isIn ? `${(st.minRidgeMm * sc).toFixed(3)} in` : `${st.minRidgeMm.toFixed(2)} mm`;
-    const tag = st.tearoutRisk === "high" ? "Wood tear-out risk" : "Tight wood ridge";
-    el.camTearout.textContent = `${tag}: pitch ${pStr}, ridge ${rStr} — widen pitch or scale plate`;
-    el.camTearout.classList.toggle("high", st.tearoutRisk === "high");
-    el.camTearout.classList.remove("hidden");
-  } else {
-    el.camTearout.classList.add("hidden");
-  }
+  const duration = formatDuration(st.estMinutes);
+  const z = (st.maxActualDepthMm * sc).toFixed(inch ? 3 : 2);
+  const unit = state.cam.units;
+  const passes = grouped(st.passCount) + (state.cam.stepdownMm > 0 ? " passes" : " cuts");
+  const time = document.createElement("span");
+  const approx = document.createElement("span");
+  approx.className = "approx";
+  approx.textContent = "≈";
+  time.append(approx, duration.slice(1));
+  el.camStats.replaceChildren("Z −" + z + " " + unit + " · " + passes, time);
+  el.summary.replaceChildren(width + " × " + height + " " + unit + " · " + state.params.vbitAngleDeg + "° · ", time.cloneNode(true));
+  const pitch = (st.pitchMm * sc).toFixed(inch ? 3 : 2);
+  const risk = st.tearoutRisk === "high" || st.tearoutRisk === "caution";
+  el.camTearout.textContent = (risk ? "tear-out risk" : "check ridges") +
+    " · pitch " + pitch + " " + unit + (risk ? " · widen pitch or scale the plate" : "");
 }
 
 function syncFlowGuideUi() {
@@ -406,76 +388,65 @@ function syncFlowGuideUi() {
   el.btnDetailBrush.setAttribute("aria-pressed", String(state.brushMode === "detail"));
   el.btnTearoutMap.classList.toggle("active", state.showTearoutMap);
   el.btnTearoutMap.setAttribute("aria-pressed", String(state.showTearoutMap));
-  if (!state.showTearoutMap) {
-    el.btnTearoutMap.textContent = "Tear-Out";
-  }
   el.canvasWrap.classList.toggle("brush-active", state.brushMode !== "none");
-  const showBar = state.brushMode !== "none" || nTot > 0;
-  el.flowGuideBar.classList.toggle("hidden", !showBar);
-  el.flowGuideBar.classList.toggle("detail-mode", state.brushMode === "detail");
-  if (nTot > 0) {
-    const parts = [];
-    if (nF > 0) parts.push(`${nF} flow`);
-    if (nD > 0) parts.push(`${nD} detail`);
-    el.guideCount.textContent = `${parts.join(" · ")}${state.brushMode !== "none" ? " · drag" : ""}`;
-  } else {
-    el.guideCount.textContent =
-      state.brushMode === "detail" ? "Paint focus zones for tighter detail" : "Drag canvas to steer flow";
-  }
-  el.guideUndo.disabled = nTot === 0;
-  el.guideClear.disabled = nTot === 0;
+  el.risk.hidden = !state.showTearoutMap || state.viewMode !== "vcarve";
+  const counts = [];
+  if (nF) counts.push(nF + (nF === 1 ? " flow guide" : " flow guides"));
+  if (nD) counts.push(nD + (nD === 1 ? " detail zone" : " detail zones"));
+  el.guideCount.textContent = counts.join(" · ") || (state.brushMode === "detail" ? "Draw a detail zone" :
+    state.brushMode === "flow" ? "Draw a flow guide" : "0 flow guides");
+  el.guideUndo.disabled = el.guideClear.disabled = nTot === 0;
 }
 
 function syncLightPuck() {
-  const show = state.viewMode === "vcarve";
-  el.lightPuck.classList.toggle("hidden", !show);
+  const show = state.viewMode === "vcarve" || state.viewMode === "split";
+  el.ring.hidden = el.lightPuck.hidden = !show;
   if (!show) return;
-  const px = 50 + state.lightX * 36;
-  const py = 50 + state.lightY * 36;
-  el.lightDot.style.left = `${px.toFixed(1)}%`;
-  el.lightDot.style.top = `${py.toFixed(1)}%`;
-  const az = Math.round(((Math.atan2(state.lightY, state.lightX) * 180) / Math.PI + 360) % 360);
-  el.lightPuck.setAttribute("aria-valuenow", String(az));
+  const angle = lightAngle * Math.PI / 180;
+  const x = Math.cos(angle), y = Math.sin(angle);
+  const lamp = el.lightPuck;
+  const radius = el.ring.clientWidth / 2;
+  lamp.style.transform = "translate(-50%,-50%) translate(" + radius*x + "px," + radius*y + "px) rotate(" + (lightAngle + 180) + "deg)";
+  lamp.setAttribute("aria-valuenow", Math.round(lightAngle));
+  lamp.setAttribute("aria-valuetext", Math.round(lightAngle) + "°");
+  el.ring.style.setProperty("--lx", x*26 + "%");
+  el.ring.style.setProperty("--ly", y*26 + "%");
+  el.canvasWrap.style.setProperty("--sx", -x*10 + "px");
+  el.canvasWrap.style.setProperty("--sy", -y*10 + "px");
 }
 
 function syncControlsFromState() {
   const p = state.params;
   el.slPitch.value = p.pitchPx.toFixed(1);
-  el.valPitch.textContent = `${p.pitchPx.toFixed(1)} px`;
   el.slFlow.value = p.flowStrength.toFixed(2);
-  el.valFlow.textContent = p.flowStrength.toFixed(2);
   el.slCross.value = p.crossStrength.toFixed(2);
-  el.valCross.textContent = p.crossStrength > 0.01 ? p.crossStrength.toFixed(2) : "Off";
   el.slGamma.value = p.gamma.toFixed(2);
-  el.valGamma.textContent = p.gamma.toFixed(2);
   el.slWidth.value = p.widthScale.toFixed(2);
-  el.valWidth.textContent = `${p.widthScale.toFixed(2)}×`;
-  el.valVbit.textContent = `${p.vbitAngleDeg}°`;
 
   document.querySelectorAll("[data-preset]").forEach((btn) => {
     const active = btn.dataset.preset === state.preset;
-    btn.classList.toggle("active", active);
+
     btn.setAttribute("aria-pressed", String(active));
   });
   document.querySelectorAll("[data-vbit]").forEach((btn) => {
     const active = Number(btn.dataset.vbit) === p.vbitAngleDeg;
-    btn.classList.toggle("active", active);
+
     btn.setAttribute("aria-pressed", String(active));
   });
   document.querySelectorAll("[data-mat]").forEach((btn) => {
     const active = btn.dataset.mat === state.material;
-    btn.classList.toggle("active", active);
+
     btn.setAttribute("aria-pressed", String(active));
   });
   document.querySelectorAll("[data-view]").forEach((btn) => {
     const active = btn.dataset.view === state.viewMode;
-    btn.classList.toggle("active", active);
+
     btn.setAttribute("aria-selected", String(active));
     btn.tabIndex = active ? 0 : -1;
   });
   document.querySelectorAll("[data-plate]").forEach((btn) => {
     const active = !state.customName && btn.dataset.plate === state.plateId;
-    btn.classList.toggle("active", active);
+
     btn.setAttribute("aria-selected", String(active));
     btn.tabIndex = active ? 0 : -1;
   });
@@ -484,29 +455,39 @@ function syncControlsFromState() {
     if (firstPlate) firstPlate.tabIndex = 0;
   }
   syncFlowGuideUi();
+  const edges = {brass: "#896b35", maple: "#a78050", walnut: "#5e3924", slate: "#34373f", rag: "#d2caba"};
+  el.canvasWrap.style.setProperty("--edge", edges[state.material]);
+  if (el.stage.dataset.mode !== state.viewMode) {
+    el.stage.dataset.mode = state.viewMode;
+    setWorkOrder(state.viewMode === "vcarve");
+    syncLightPuck();
+    fitCanvasSize();
+  }
   syncLightPuck();
   syncCamInputs();
 }
 
 function fitCanvasSize() {
   if (!state.width || !state.height) return;
-  const cs = getComputedStyle(el.stage);
-  const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
-  const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
-  const availW = Math.max(120, el.stage.clientWidth - padX);
-  const availH = Math.max(120, el.stage.clientHeight - padY);
-  const scale = Math.min(availW / state.width, availH / state.height);
-  const dispW = Math.max(100, Math.round(state.width * scale));
-  const dispH = Math.max(100, Math.round(state.height * scale));
-  el.canvasWrap.style.width = `${dispW}px`;
-  el.canvasWrap.style.height = `${dispH}px`;
-  el.canvas.style.width = `${dispW}px`;
-  el.canvas.style.height = `${dispH}px`;
+  const relief = state.viewMode === "vcarve";
+  const mobile = window.innerWidth <= 980;
+  const size = el.stage.clientWidth;
+  const diameter = el.ring.clientWidth;
+  let k = Math.min((size - (mobile ? 48 : 120)) / state.width,
+    (el.stage.clientHeight - (mobile ? 60 : 125)) / state.height);
+  if (relief || state.viewMode === "split") {
+    k = diameter * (relief ? .88 : .91) / Math.hypot(state.width, state.height);
+  }
+  el.canvasWrap.style.width = Math.max(1, Math.round(k * state.width)) + "px";
+  el.canvasWrap.style.height = Math.max(1, Math.round(k * state.height)) + "px";
   applyTransform();
+  syncLightPuck();
 }
 
 function applyTransform() {
-  el.canvasWrap.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+  const rotation = state.viewMode === "vcarve" ? -2 : 0;
+  el.canvasWrap.classList.toggle("pannable", state.zoom > 1);
+  el.canvasWrap.style.transform = `translate(${state.panX}px, ${state.panY}px) rotate(${rotation}deg) scale(${state.zoom})`;
   const isFit = state.zoom === 1 && state.panX === 0 && state.panY === 0;
   const pct = Math.round(state.zoom * 100);
   el.zoomFit.textContent = isFit ? "Fit" : `${pct}%`;
@@ -615,7 +596,7 @@ function ensureEngravingCache() {
  *   z(u) = max(-maxDepthPx, -(r(s) - |u|) / tan(vbitAngle / 2))
  * Matches exportVcarveGcode depth geometry 1:1 with directional hillshading + AO.
  */
-function ensureReliefCache() {
+function ensureReliefCache(interactive = false) {
   if (!state.result) return;
   const res = state.result;
   const W = res.width;
@@ -788,17 +769,19 @@ function ensureReliefCache() {
     state.tearoutKey = zKey;
     state.tearoutFragilePct = uncutCnt > 0 ? (fragileCnt / uncutCnt) * 100.0 : 0.0;
   }
-  el.btnTearoutMap.textContent = state.showTearoutMap
-    ? `Tear-Out ${state.tearoutFragilePct.toFixed(0)}%`
-    : "Tear-Out";
+  el.riskPercent.textContent = state.tearoutFragilePct.toFixed(0) + "% fragile";
 
-  const rKey = `${zKey}|${state.material}|${state.lightX.toFixed(3)}|${state.lightY.toFixed(3)}|${state.showTearoutMap ? 1 : 0}`;
+  const surfaceKey = zKey + "|" + state.material;
+  const rKey = [surfaceKey, state.lightX, state.lightY, state.showTearoutMap, interactive].join("|");
   if (state.reliefKey === rKey) return;
 
-  state.reliefCanvas.width = W;
-  state.reliefCanvas.height = H;
+  if (!state.surface || state.surface.img.width !== W || state.surface.img.height !== H) {
+    state.reliefCanvas.width = W;
+    state.reliefCanvas.height = H;
+    state.surface = { img: new ImageData(W, H), buffer: new Float32Array(7 * W * H) };
+  }
   const rCtx = state.reliefCanvas.getContext("2d", { alpha: false });
-  const img = rCtx.createImageData(W, H);
+  const { img, buffer } = state.surface;
   const data = img.data;
   const zBuf = state.reliefZBuf;
   const riskBuf = state.showTearoutMap ? state.tearoutBuf : null;
@@ -821,6 +804,12 @@ function ensureReliefCache() {
   const Hz = hz / hLen;
 
   const mat = state.material;
+  if (interactive && state.surface.key === surfaceKey) {
+    relight(data, buffer, mat, riskBuf, Lx, Ly, Lz, Hx, Hy, Hz);
+    rCtx.putImageData(img, 0, 0);
+    state.reliefKey = rKey;
+    return;
+  }
   const zGain = mat === "rag" ? 0.95 : 1.40;
 
   for (let y = 0; y < H; y++) {
@@ -862,6 +851,7 @@ function ensureReliefCache() {
         const baseR = surfR * (1 - cutFactor * 0.75) + cutR * (cutFactor * 0.75);
         const baseG = surfG * (1 - cutFactor * 0.75) + cutG * (cutFactor * 0.75);
         const baseB = surfB * (1 - cutFactor * 0.75) + cutB * (cutFactor * 0.75);
+        cacheFinish(buffer, idx, nx, ny, nz, baseR, baseG, baseB, ao, 0.62 + 0.35 * (1 - cutFactor));
         const anisoH = Math.max(0.0, 1.0 - Math.abs(ny * Hx - nx * Hy) * 0.55) * ndoth;
         const spec = Math.pow(anisoH, 22.0) * (0.62 + 0.35 * (1 - cutFactor));
         const shade = (0.32 + 0.80 * diff) * ao;
@@ -880,6 +870,7 @@ function ensureReliefCache() {
         const baseR = surfR * (1 - cutFactor * 0.74) + cutR * (cutFactor * 0.74);
         const baseG = surfG * (1 - cutFactor * 0.74) + cutG * (cutFactor * 0.74);
         const baseB = surfB * (1 - cutFactor * 0.74) + cutB * (cutFactor * 0.74);
+        cacheFinish(buffer, idx, nx, ny, nz, baseR, baseG, baseB, ao, 0.24);
         const spec = Math.pow(ndoth, 16.0) * 0.24;
         const shade = (0.34 + 0.86 * diff) * ao;
         r = baseR * shade + 245 * spec;
@@ -897,6 +888,7 @@ function ensureReliefCache() {
         const baseR = surfR * (1 - cutFactor * 0.90) + cutR * (cutFactor * 0.90);
         const baseG = surfG * (1 - cutFactor * 0.90) + cutG * (cutFactor * 0.90);
         const baseB = surfB * (1 - cutFactor * 0.90) + cutB * (cutFactor * 0.90);
+        cacheFinish(buffer, idx, nx, ny, nz, baseR, baseG, baseB, 0.76 + 0.24 * ao, 0.18 + 0.28 * cutFactor);
         const spec = Math.pow(ndoth, 20.0) * (0.18 + 0.28 * cutFactor);
         const shade = (0.44 + 0.70 * diff) * (0.76 + 0.24 * ao);
         r = baseR * shade + 240 * spec;
@@ -909,6 +901,7 @@ function ensureReliefCache() {
         const baseR = (246 * fiber) * (1 - inkMix) + 22 * inkMix;
         const baseG = (240 * fiber) * (1 - inkMix) + 21 * inkMix;
         const baseB = (227 * fiber) * (1 - inkMix) + 24 * inkMix;
+        cacheFinish(buffer, idx, nx, ny, nz, baseR, baseG, baseB, 1, 0.16 * inkMix);
         const bevel = 0.62 + 0.44 * diff;
         const inkSheen = Math.pow(ndoth, 28.0) * 0.16 * inkMix;
         r = baseR * bevel + 255 * inkSheen;
@@ -926,6 +919,7 @@ function ensureReliefCache() {
         const baseR = surfR * (1 - cutFactor * 0.72) + cutR * (cutFactor * 0.72);
         const baseG = surfG * (1 - cutFactor * 0.72) + cutG * (cutFactor * 0.72);
         const baseB = surfB * (1 - cutFactor * 0.72) + cutB * (cutFactor * 0.72);
+        cacheFinish(buffer, idx, nx, ny, nz, baseR, baseG, baseB, ao, 0.16);
         const spec = Math.pow(ndoth, 14.0) * 0.16;
         const shade = (0.36 + 0.74 * diff) * ao;
         r = baseR * shade + 255 * spec;
@@ -954,13 +948,14 @@ function ensureReliefCache() {
     }
   }
 
+  state.surface.key = surfaceKey;
   rCtx.putImageData(img, 0, 0);
   state.reliefKey = rKey;
 }
 
-function ensurePathsCache() {
+function ensurePathsCache(tracing = false) {
   if (!state.result) return;
-  const key = `${state.runToken}`;
+  const key = `${state.runToken}/${tracing}`;
   if (state.pathsKey === key) return;
   const res = state.result;
   const W = res.width;
@@ -969,7 +964,7 @@ function ensurePathsCache() {
   state.pathsCanvas.height = H;
   const pCtx = state.pathsCanvas.getContext("2d", { alpha: false });
 
-  pCtx.fillStyle = "#10131a";
+  pCtx.fillStyle = tracing ? "#edf1e8" : "#10131a";
   pCtx.fillRect(0, 0, W, H);
   pCtx.save();
   pCtx.globalAlpha = 0.22;
@@ -977,7 +972,7 @@ function ensurePathsCache() {
   pCtx.restore();
 
   // 1. Subtle TSP rapid pen-up jumps
-  pCtx.strokeStyle = "rgba(255, 110, 110, 0.16)";
+  pCtx.strokeStyle = tracing ? "rgba(94,127,110,.22)" : "rgba(255, 110, 110, 0.16)";
   pCtx.lineWidth = 0.7;
   pCtx.beginPath();
   for (let i = 0; i < res.strokes.length - 1; i++) {
@@ -1006,8 +1001,8 @@ function ensurePathsCache() {
     }
     pCtx.stroke();
   };
-  drawLayer("primary", "#f0b35a");
-  drawLayer("crosshatch", "#58a6ff");
+  drawLayer("primary", tracing ? "#1f4d3a" : "#f0b35a");
+  drawLayer("crosshatch", tracing ? "#5e7f6e" : "#58a6ff");
 
   // 3. Structure-tensor ETF tangent field ticks overlaid crisply
   if (res.tx && res.ty && res.coh) {
@@ -1020,7 +1015,7 @@ function ensurePathsCache() {
         const coh = res.coh[idx];
         const tx = res.tx[idx];
         const ty = res.ty[idx];
-        pCtx.strokeStyle = `rgba(68, 224, 200, ${(0.22 + 0.55 * coh).toFixed(2)})`;
+        pCtx.strokeStyle = `rgba(${tracing ? "15, 68, 48" : "68, 224, 200"}, ${(0.22 + 0.55 * coh).toFixed(2)})`;
         pCtx.beginPath();
         pCtx.moveTo(x - tx * halfLen, y - ty * halfLen);
         pCtx.lineTo(x + tx * halfLen, y + ty * halfLen);
@@ -1038,23 +1033,28 @@ function drawFlowGuideOverlay() {
   const dBrushes = showCommitted ? state.detailBrushes : [];
   if (fGuides.length === 0 && dBrushes.length === 0 && !state.activeGuidePoints) return;
 
+  const unit = state.width / Math.max(1, el.canvas.clientWidth);
+  const stroke = (width = 2.5) => {
+    ctx.strokeStyle = "#f4efe3";
+    ctx.lineWidth = unit * (width + 2);
+    ctx.stroke();
+    ctx.strokeStyle = "#1f4d3a";
+    ctx.lineWidth = unit * width;
+    ctx.stroke();
+  };
+
   const drawDetail = (pts, radiusPx, active) => {
-    if (!pts || pts.length === 0) return;
     ctx.save();
     ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = active ? "rgba(251, 191, 36, 0.34)" : "rgba(245, 158, 11, 0.22)";
-    ctx.lineWidth = Math.max(12, radiusPx * 1.15);
+    ctx.setLineDash([unit * .5, unit * 4]);
+    const step = Math.max(1, Math.floor(pts.length / 8));
     ctx.beginPath();
-    ctx.moveTo(pts[0][0], pts[0][1]);
-    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-    if (pts.length === 1) ctx.lineTo(pts[0][0] + 0.5, pts[0][1] + 0.5);
-    ctx.stroke();
-
-    ctx.strokeStyle = active ? "rgba(252, 211, 77, 0.95)" : "rgba(251, 191, 36, 0.72)";
-    ctx.lineWidth = active ? 2.4 : 1.6;
-    ctx.setLineDash([5, 4]);
-    ctx.stroke();
+    for (let i = 0; i < pts.length; i += step) {
+      const [x,y] = pts[i];
+      ctx.moveTo(x + radiusPx, y);
+      ctx.ellipse(x, y, radiusPx, .8 * radiusPx, 0, 0, 2*Math.PI);
+    }
+    stroke(active ? 1.9 : 1.5);
     ctx.restore();
   };
 
@@ -1063,12 +1063,10 @@ function drawFlowGuideOverlay() {
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    ctx.strokeStyle = active ? "rgba(68, 224, 200, 0.95)" : "rgba(68, 224, 200, 0.72)";
-    ctx.lineWidth = active ? 3.2 : 2.2;
     ctx.beginPath();
     ctx.moveTo(pts[0][0], pts[0][1]);
     for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-    ctx.stroke();
+    stroke();
 
     const b = pts[pts.length - 1];
     const a = pts[Math.max(0, pts.length - 3)];
@@ -1078,12 +1076,12 @@ function drawFlowGuideOverlay() {
     if (ln > 2.0) {
       const ux = dx / ln;
       const uy = dy / ln;
-      const sz = active ? 10 : 8;
+      const sz = unit * (active ? 9 : 7);
       ctx.beginPath();
       ctx.moveTo(b[0] - ux * sz - uy * sz * 0.55, b[1] - uy * sz + ux * sz * 0.55);
       ctx.lineTo(b[0], b[1]);
       ctx.lineTo(b[0] - ux * sz + uy * sz * 0.55, b[1] - uy * sz - ux * sz * 0.55);
-      ctx.stroke();
+      stroke();
     }
     ctx.restore();
   };
@@ -1100,7 +1098,7 @@ function drawFlowGuideOverlay() {
   }
 }
 
-function paintActiveView() {
+function paintActiveView(interactive = false) {
   if (!state.result || !state.width || !state.height) return;
   const W = state.width;
   const H = state.height;
@@ -1113,6 +1111,7 @@ function paintActiveView() {
   el.splitDivider.classList.toggle("hidden", !isSplit);
   if (isSplit) {
     const pct = clamp(state.splitRatio * 100, 5, 95);
+    el.canvasWrap.style.setProperty("--split", pct + "%");
     el.splitDivider.style.left = `${pct}%`;
     el.splitDivider.setAttribute("aria-valuenow", String(Math.round(pct)));
   }
@@ -1121,10 +1120,10 @@ function paintActiveView() {
     ensureEngravingCache();
     ctx.drawImage(state.engravingCanvas, 0, 0);
   } else if (state.viewMode === "vcarve") {
-    ensureReliefCache();
+    ensureReliefCache(interactive);
     ctx.drawImage(state.reliefCanvas, 0, 0);
   } else if (state.viewMode === "paths") {
-    ensurePathsCache();
+    ensurePathsCache(true);
     ctx.drawImage(state.pathsCanvas, 0, 0);
   } else if (state.viewMode === "split") {
     ensureEngravingCache();
@@ -1169,17 +1168,15 @@ function executeEngraveSync() {
     state.reliefKey = "";
     state.tearoutKey = "";
     state.pathsKey = "";
-    if (state.showTearoutMap && state.viewMode !== "vcarve") {
-      el.btnTearoutMap.textContent = "Tear-Out";
-    }
+    error = "";
+    revision++;
     paintActiveView();
-    updateMetrics();
     updateCamStats();
+    message("re-engraved · " + grouped(res.strokes.length) + " strokes · " + Math.round(state.lastMs) + " ms");
   } catch (err) {
-    setBusy(true, err instanceof Error ? err.message : "Engraving failed", 2400);
+    reportError(err instanceof Error ? err.message : "Engraving failed");
     return false;
   }
-  setBusy(false);
   return true;
 }
 
@@ -1191,7 +1188,7 @@ function runEngraveNow() {
   state.pendingRaf = 0;
   state.needsEngrave = true;
   const token = ++state.runToken;
-  setBusy(true);
+  message("engraving…");
 
   state.pendingRaf = requestAnimationFrame(() => {
     state.pendingRaf = 0;
@@ -1227,7 +1224,7 @@ function ingestImageElement(img, plateId, customName = "") {
   let W = img.naturalWidth || img.width;
   let H = img.naturalHeight || img.height;
   if (W < 8 || H < 8) {
-    setBusy(true, "Image too small (min 8×8 px)", 2200);
+    reportError("Image too small (min 8×8 px)");
     return;
   }
   const scale = Math.min(1.0, maxDim / Math.max(W, H));
@@ -1281,7 +1278,7 @@ async function loadDemoPlate(plateId) {
   state.pendingRaf = 0;
   const loadId = ++state.loadToken;
   state.loadingPlate = true;
-  setBusy(true, `Loading ${plate.label}…`);
+  message(`Loading ${plate.label}…`);
 
   try {
     const img = new Image();
@@ -1297,7 +1294,7 @@ async function loadDemoPlate(plateId) {
   } catch (err) {
     if (loadId !== state.loadToken) return;
     state.loadingPlate = false;
-    setBusy(true, err instanceof Error ? err.message : "Load error", 2400);
+    reportError(err instanceof Error ? err.message : "Load error");
   }
 }
 
@@ -1306,11 +1303,11 @@ const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 async function handleUploadedFile(file) {
   if (!file) return;
   if (file.size > MAX_UPLOAD_BYTES) {
-    setBusy(true, "File too large (max 25 MB)", 2400);
+    reportError("File too large (max 25 MB)");
     return;
   }
   if (file.type && (!file.type.startsWith("image/") || file.type === "image/svg+xml")) {
-    setBusy(true, "Unsupported file type (expected PNG/JPEG/WebP)", 2400);
+    reportError("Unsupported file type (expected PNG/JPEG/WebP)");
     return;
   }
   window.clearTimeout(state.debounceTimer);
@@ -1320,7 +1317,7 @@ async function handleUploadedFile(file) {
   const loadId = ++state.loadToken;
   state.loadingPlate = true;
   const url = URL.createObjectURL(file);
-  setBusy(true, "Decoding image…");
+  message("Decoding image…");
   try {
     const img = new Image();
     await new Promise((resolve, reject) => {
@@ -1335,7 +1332,7 @@ async function handleUploadedFile(file) {
   } catch (err) {
     if (loadId !== state.loadToken) return;
     state.loadingPlate = false;
-    setBusy(true, err instanceof Error ? err.message : "Decode error", 2400);
+    reportError(err instanceof Error ? err.message : "Decode error");
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -1348,6 +1345,7 @@ function downloadBlob(blob, filename) {
   a.download = filename;
   document.body.appendChild(a);
   a.click();
+  message("pulled " + filename);
   a.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
@@ -1357,36 +1355,22 @@ function activeSlug() {
   return raw.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-|-$/g, "") || "plate";
 }
 
-function syncDrawerInert() {
-  const isMobile = window.innerWidth <= 900;
-  const isOpen = el.panel.classList.contains("open");
-  el.panel.inert = isMobile && !isOpen;
-  if (isMobile && isOpen) {
-    el.panel.setAttribute("role", "dialog");
-    el.panel.setAttribute("aria-modal", "true");
-  } else {
-    el.panel.removeAttribute("role");
-    el.panel.removeAttribute("aria-modal");
-  }
-  const bgInert = isMobile && isOpen;
-  if (el.topbar) el.topbar.inert = bgInert;
-  el.stage.inert = bgInert;
-}
-
-function setDrawerOpen(open) {
-  const wasOpen = el.panel.classList.contains("open");
-  el.panel.classList.toggle("open", open);
-  el.scrim.classList.toggle("hidden", !open);
-  el.drawerToggle.setAttribute("aria-expanded", String(open));
-  syncDrawerInert();
-  if (open && !wasOpen) {
-    el.drawerClose.focus();
-  } else if (!open && wasOpen && window.innerWidth <= 900) {
-    el.drawerToggle.focus();
-  }
-}
-
 function bindEvents() {
+  for (const event of ["pointerdown", "keydown", "change", "wheel", "dragenter"]) {
+    document.addEventListener(event, () => {
+      error = "";
+      if (el.message.textContent) message();
+    }, {capture: true, passive: true});
+  }
+  document.getElementById("upload").addEventListener("click", () => el.fileInput.click());
+  el.work.addEventListener("click", () => setWorkOrder(el.order.hidden));
+  for (let i = 0; i < 24; ++i) {
+    const tick = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    tick.setAttribute("d", i%3 ? "M357 0h6" : "M354 0h12");
+    tick.setAttribute("stroke-width", i%3 ? 1 : 1.6);
+    tick.setAttribute("transform", "rotate(" + i*15 + ")");
+    document.getElementById("ticks").append(tick);
+  }
   document.querySelectorAll("[data-plate]").forEach((btn) => {
     btn.addEventListener("click", () => loadDemoPlate(btn.dataset.plate));
   });
@@ -1394,6 +1378,11 @@ function bindEvents() {
   document.querySelectorAll("[data-view]").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.viewMode = btn.dataset.view;
+      if (state.viewMode !== "vcarve") {
+        state.showTearoutMap = false;
+        state.surface = null;
+        state.reliefKey = "";
+      }
       syncControlsFromState();
       paintActiveView();
     });
@@ -1475,6 +1464,7 @@ function bindEvents() {
     }
     syncControlsFromState();
     paintActiveView();
+    updateCamStats();
   });
 
   const undoSculptStroke = () => {
@@ -1498,22 +1488,27 @@ function bindEvents() {
     runEngraveNow();
   });
 
-  // Draggable 60 fps PBR Raking Light Puck
+
   let lightPointerId = null;
-  const setLightFromClient = (clientX, clientY) => {
-    const r = el.lightPuck.getBoundingClientRect();
-    if (r.width <= 1) return;
-    let nx = (clientX - (r.left + r.width * 0.5)) / (r.width * 0.38);
-    let ny = (clientY - (r.top + r.height * 0.5)) / (r.height * 0.38);
-    const mag = Math.hypot(nx, ny);
-    if (mag > 0.92) {
-      nx = (nx / mag) * 0.92;
-      ny = (ny / mag) * 0.92;
-    }
-    state.lightX = nx;
-    state.lightY = ny;
+  let lightFrame = 0;
+  function setLight(degrees, reset = false) {
+    lightAngle = ((degrees + 540) % 360) - 180;
+    const t = lightAngle * Math.PI / 180;
+    const radius = Math.hypot(DEFAULT_LIGHT.x, DEFAULT_LIGHT.y);
+    state.lightX = reset ? DEFAULT_LIGHT.x : radius * Math.cos(t);
+    state.lightY = reset ? DEFAULT_LIGHT.y : radius * Math.sin(t);
     syncLightPuck();
-    if (state.viewMode === "vcarve") paintActiveView();
+    if (state.viewMode === "vcarve" && !lightFrame) {
+      lightFrame = requestAnimationFrame(() => {
+        lightFrame = 0;
+        if (state.viewMode === "vcarve") paintActiveView(true);
+      });
+    }
+  }
+  const setLightFromClient = (x, y) => {
+    const r = el.ring.getBoundingClientRect();
+    const angle = Math.atan2(y - r.top - r.height/2, x - r.left - r.width/2);
+    setLight(angle * 180 / Math.PI);
   };
   el.lightPuck.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || lightPointerId !== null) return;
@@ -1534,26 +1529,14 @@ function bindEvents() {
   el.lightPuck.addEventListener("pointercancel", endLightDrag);
   el.lightPuck.addEventListener("dblclick", (e) => {
     e.stopPropagation();
-    state.lightX = DEFAULT_LIGHT.x;
-    state.lightY = DEFAULT_LIGHT.y;
-    syncLightPuck();
-    if (state.viewMode === "vcarve") paintActiveView();
+    setLight(-135, true);
   });
-  el.lightPuck.addEventListener("keydown", (e) => {
-    const step = 0.14;
-    if (e.key === "ArrowLeft") state.lightX = clamp(state.lightX - step, -0.9, 0.9);
-    else if (e.key === "ArrowRight") state.lightX = clamp(state.lightX + step, -0.9, 0.9);
-    else if (e.key === "ArrowUp") state.lightY = clamp(state.lightY - step, -0.9, 0.9);
-    else if (e.key === "ArrowDown") state.lightY = clamp(state.lightY + step, -0.9, 0.9);
+  el.lightPuck.addEventListener("keydown", e => {
+    const step = {ArrowRight:5, ArrowUp:5, ArrowDown:-5, ArrowLeft:-5};
+    if (e.key === "Home") setLight(-135, true);
+    else if (step[e.key]) setLight(Math.round(lightAngle) + step[e.key]);
     else return;
     e.preventDefault();
-    const mag = Math.hypot(state.lightX, state.lightY);
-    if (mag > 0.92) {
-      state.lightX = (state.lightX / mag) * 0.92;
-      state.lightY = (state.lightY / mag) * 0.92;
-    }
-    syncLightPuck();
-    if (state.viewMode === "vcarve") paintActiveView();
   });
 
   const bindTablistArrows = (selector) => {
@@ -1588,7 +1571,9 @@ function bindEvents() {
         return;
       }
       const mult = !isInt && state.cam.units === "in" ? MM_PER_IN : 1.0;
-      let val = isInt ? Math.round(clamp(raw, minMm, maxMm)) : clamp(raw * mult, minMm, maxMm);
+      const aspect = inp === el.camHeight && state.width ? state.height / state.width : 1;
+      const scale = mult / aspect;
+      let val = isInt ? Math.round(clamp(raw, minMm, maxMm)) : clamp(raw * scale, minMm, maxMm);
       if (key === "stepdownMm" && val > 0 && val < 0.05) val = 0.05;
       state.cam[key] = val;
       if (normalize) syncCamInputs();
@@ -1606,12 +1591,22 @@ function bindEvents() {
         }
       }
     };
-    inp.addEventListener("input", () => apply(false));
-    inp.addEventListener("change", () => apply(true));
-    inp.addEventListener("blur", () => apply(true));
+    let dirty = false;
+    inp.addEventListener("input", () => {
+      dirty = true;
+      apply(false);
+    });
+    const commit = () => {
+      if (!dirty) return;
+      dirty = false;
+      apply(true);
+    };
+    inp.addEventListener("change", commit);
+    inp.addEventListener("blur", commit);
   };
 
   bindCamField(el.camWidth, "widthMm", 5.0, 5000.0, true, false);
+  bindCamField(el.camHeight, "widthMm", 5.0, 5000.0, true);
   bindCamField(el.camDepth, "maxDepthMm", 0.05, 50.0, true, false);
   bindCamField(el.camStepdown, "stepdownMm", 0.0, 50.0, false, false);
   bindCamField(el.camSafeZ, "safeZMm", 0.5, 100.0, false, false);
@@ -1734,14 +1729,19 @@ function bindEvents() {
   const clientToImagePoint = (clientX, clientY) => {
     const rect = el.canvas.getBoundingClientRect();
     if (rect.width <= 1 || rect.height <= 1) return null;
-    const x = clamp(((clientX - rect.left) / rect.width) * state.width, 0, state.width - 1);
-    const y = clamp(((clientY - rect.top) / rect.height) * state.height, 0, state.height - 1);
-    return [x, y];
+    const angle = state.viewMode === "vcarve" ? -2 * Math.PI / 180 : 0;
+    const dx = clientX - rect.left - rect.width/2;
+    const dy = clientY - rect.top - rect.height/2;
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const scale = rect.width / (c * el.canvas.clientWidth + Math.abs(s) * el.canvas.clientHeight);
+    const x = (.5 + (dx*c + dy*s) / (el.canvas.clientWidth * scale)) * state.width;
+    const y = (.5 + (dy*c - dx*s) / (el.canvas.clientHeight * scale)) * state.height;
+    return [clamp(x,0,state.width-1), clamp(y,0,state.height-1)];
   };
 
   el.stage.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || stagePointerId !== null) return;
-    if (e.target.closest(".hud-bottom, .split-divider, .light-puck, button, input, select")) return;
+    if (e.target.closest("#split-divider, #light-puck, button, input, select")) return;
     if (state.brushMode !== "none" && e.target === el.canvas && state.width > 0 && state.height > 0) {
       const pt = clientToImagePoint(e.clientX, e.clientY);
       if (pt) {
@@ -1854,13 +1854,8 @@ function bindEvents() {
     applyTransform();
   });
 
-  // Mobile drawer
-  el.drawerToggle.addEventListener("click", () => setDrawerOpen(!el.panel.classList.contains("open")));
-  el.drawerClose.addEventListener("click", () => setDrawerOpen(false));
-  el.scrim.addEventListener("click", () => setDrawerOpen(false));
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      setDrawerOpen(false);
       paintingGuide = false;
       panning = false;
       stageSplitDrag = false;
@@ -1882,13 +1877,18 @@ function bindEvents() {
     }
   });
   window.addEventListener("resize", () => {
-    if (window.innerWidth > 900) setDrawerOpen(false);
-    syncDrawerInert();
-    updateMetrics();
     fitCanvasSize();
   });
 
-  // 4 Verified Exports
+  document.querySelectorAll("#pull button").forEach(button => {
+    let release;
+    button.addEventListener("click", () => {
+      clearTimeout(release);
+      button.classList.add("inked");
+      release = window.setTimeout(() => button.classList.remove("inked"), 120);
+    });
+  });
+
   el.expRibbonSvg.addEventListener("click", () => {
     const res = ensureFreshResultForExport();
     if (!res) return;
@@ -1964,11 +1964,11 @@ function bindEvents() {
 async function init() {
   bindEvents();
   syncControlsFromState();
-  syncDrawerInert();
   try {
     await loadBurinWasm();
     state.wasmReady = true;
-  } catch {
+  } catch (err) {
+    console.warn("WASM unavailable. Using TypeScript.", err);
     state.wasmReady = false;
   }
   await loadDemoPlate("lincoln");

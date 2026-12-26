@@ -52,11 +52,18 @@ Verified Wikimedia Commons Public Domain works (full attribution in [`bench/real
 - **Freestanding WASM size:** **`22.2 KB`** (`22,767` bytes, `clang --target=wasm32 -O3 -ffp-contract=off -nostdlib`, zero runtime imports).
 - **1080p WASM runtime (`node scripts/bench_wasm_1080p.mjs`):** **`840.5 ms`** median (`799.6 / 840.5 / 929.8 ms` under `nice -n 10`, including Shi-Tomasi adaptive detail map), matching Python/C99 exactly on stroke & cubic count (**`657` strokes, `2,452` cubics** across `2,073,600` pixels).
 - **0-ULP 3-way parity (`pytest tests/test_burin_vec.py` 6/6 + `npm test` 4/4):** Native Python/C99, `22.2 KB` WASM, and pure TypeScript match to **`0.0` ULP** across `tx`, `ty`, `coh`, `tone`, and `detail` (including Flow Guides, Detail Brushes, Invert Tone, `62°` lozenges, and broken-dash stipple) and emit **byte-identical** outputs across Ribbon/PowerStroke SVG, Plotter SVG, `burin-vec/v1` JSON, and all **4 CNC dialects** (`GRBL .nc`, `LinuxCNC .ngc`, `Mach3/4 .tap`, `ShopBot OpenSBP .sbp` in metric & imperial).
-- **Playwright Desktop (`1280×900`) & Mobile (`390×844`) Studio QA (`tests/playwright_studio_qa.mjs`):**
-  - Banknote Lincoln (`800×960`, `3.6 px` pitch): **`669 ms` desktop / `625 ms` mobile** (`3,849` strokes, `16,934` cubics, `22.2 KB` WASM).
-  - Verified all 3 PD plates, 4 presets, 4 view modes, interactive draggable PBR Raking Light puck across 5 substrates (`Brass`, `Walnut`, `Maple`, `Slate`, `Rag`), live Visual Red Wood Tear-Out Ridge-Collapse Heatmap (`OFF -> ON` label retention), Flow Brush + Detail Brush + unified Undo/Clear, spotless dark-slate Invert Tone, all 4 CNC controller exports (`1,848.1 KB` PowerStroke SVG, `474.9 KB` Plotter SVG, `736.6 KB` / `25,213`-move GRBL `.nc`, `1,058.8 KB` imperial multi-pass `.nc`, LinuxCNC `.ngc`, Mach3 `.tap`, `642.3 KB` ShopBot `.sbp`, `3,894.7 KB` 2× PNG, `1,859.3 KB` V-Carve PNG), desktop `0`-scroll sidebar fit, mobile `100dvh` + `role="dialog"`/`aria-modal="true"` drawer, and **`0` console/page/HTTP errors**.
+### Studio checks
+
+The Playwright runner drives a 1280×900 desktop and a 390×844 touch viewport. It records steps, control bounds, canvas samples, screenshots, download hashes and browser errors in `bench/results/studio_qa/`. The phone uses a scrolling control sheet. The runner checks for horizontal overflow, obscured controls and touch targets smaller than 44×44 px.
+
+- Both flows start with the 800×960 Lincoln portrait, 3.6 px pitch, 3,849 strokes and the 22,767-byte WASM module. They cover four presets, four views, both brushes, undo, invert, five stocks, three bit angles, the lamp, the tear-out map and file input.
+- Each viewport exports 17 files for comparison. Proof and Plate each supply two SVGs, one PNG and four controller files. Paths and Split supply one PNG each. A multi-pass inch job tests whether moving focus through the work order changes unedited values.
+- The moving lamp uses cached surface normals and material coefficients. The PNG exporter computes full-precision shading. A separate comparison checks the moving preview against its PNG and verifies that resetting the lamp restores the original PNG bytes.
+
+### CNC audit
+
 - **Fresh Zero-Context Independent Audit (`17/17` findings resolved):**
-  - Added ShopBot OpenSBP runtime unit-mismatch guard (`IF %(25)=0/1 THEN GOTO UNIT_ERR` + `UNIT_ERR:` + `PAUSE 4` + `rapid_mm_min` `JS` + `C6` macro comment), bounded `stepdown >= 0.05 mm` / `<= 64` passes (DoS fix), fail-safe spindle OFF (`0`) on invalid/negative/NaN/bool RPM + `60,000` RPM upper cap, strict `ValueError`/`RangeError` on unknown `units`/`controller`, `NaN` stroke coordinate rejection (no origin plunge), Z-safe pass merging (`d² <= 1e-4` or surface-safe `z >= -0.05`), empty-toolpath zero-motion output, GRBL `G54`, LinuxCNC `G80` + `G64 P0.025`/`P0.001`, Mach3 `G64`, physically consistent `min_ridge` tear-out thresholds matching the mm-calibrated Chamfer heatmap, float bbox clamp + overflow-safe normalization on huge brush coords (`1e12`/`1e38`), `BV_MAX_PIXELS = 33,554,432` WASM heap cap, strict `computeDetailMapWasm` bounds checks, NaN-safe `bv_clampf`/RK2 bounds, `0`-ULP `mIdeal`/`fitCubicsTs`/`eff_gate` parity, and multi-touch pointer-ID + `Escape` + mobile `100dvh` / modal dialog hardening.
+  - Added ShopBot OpenSBP runtime unit-mismatch guard (`IF %(25)=0/1 THEN GOTO UNIT_ERR` + `UNIT_ERR:` + `PAUSE 4` + `rapid_mm_min` `JS` + `C6` macro comment), bounded `stepdown >= 0.05 mm` / `<= 64` passes (DoS fix), fail-safe spindle OFF (`0`) on invalid/negative/NaN/bool RPM + `60,000` RPM upper cap, strict `ValueError`/`RangeError` on unknown `units`/`controller`, `NaN` stroke coordinate rejection (no origin plunge), Z-safe pass merging (`d² <= 1e-4` or surface-safe `z >= -0.05`), empty-toolpath zero-motion output, GRBL `G54`, LinuxCNC `G80` + `G64 P0.025`/`P0.001`, Mach3 `G64`, physically consistent `min_ridge` tear-out thresholds matching the mm-calibrated Chamfer heatmap, float bbox clamp + overflow-safe normalization on huge brush coords (`1e12`/`1e38`), `BV_MAX_PIXELS = 33,554,432` WASM heap cap, strict `computeDetailMapWasm` bounds checks, NaN-safe `bv_clampf`/RK2 bounds, `0`-ULP `mIdeal`/`fitCubicsTs`/`eff_gate` parity, and multi-touch pointer tracking with Escape cancellation.
 
 ## Reproducing
 
@@ -68,7 +75,17 @@ pytest -v tests/test_burin_vec.py
 python3 bench/run_gate1.py
 node scripts/bench_wasm_1080p.mjs
 node tests/playwright_studio_qa.mjs
-node scripts/render_hero_showcase.mjs
+```
+
+The Studio test uses Playwright for Node and Chromium. Install the browser with `npx playwright install chromium` or set `CHROMIUM_EXECUTABLE` to the installed browser. See `bench/results/studio_qa/qa_report.json` for the interaction flows and export hashes. To compare with saved downloads, set `BURIN_BASELINE_DIR` to a directory containing the raw files named by export ID and a `baseline.json` map from each ID to `{name, bytes, sha256}`. Use the same Chromium version for both runs.
+
+### Reproduce the Studio film
+
+Install Python Playwright, Pillow 10.1 or newer, and FFmpeg with libx264. The renderer serves the local Studio on loopback, drives the controls and captures the actual download. It writes the MP4 and poster to `docs/assets/`. The optional review directory receives decoded frames, contact sheets and the action log.
+
+```bash
+python3 -m playwright install chromium
+python3 scripts/render_showcase_video.py --review-dir bench/results/studio_qa/film
 ```
 
 ## Known Limitations

@@ -1,30 +1,25 @@
 # `burin-vec`
 
-**Master-engraver copperplate, woodcut, laser slate, and 3D CNC V-carve vectorizer in `22.2 KB` of freestanding WebAssembly.**
+Turn a photograph into editable engraving strokes, a pen plot, or a V-carve toolpath. Draw a guide around a cheek or an eye to redirect the lines. Inspect the relief under a moving lamp before exporting.
 
-Try it live in the browser (100% client-side, zero uploads): **[burin-vec Studio](https://lumonopolis.github.io/burin-vec/)**
+[Open the Studio](https://lumonopolis.github.io/burin-vec/) · [Watch the 26.4 s silent demonstration](docs/assets/burin-vec-showcase.mp4)
 
-![burin-vec Real-Use Hero Showcase: Treasury Banknote Intaglio with 4x Vector Loupe, 3D CNC V-Carve Brushed Brass & Walnut Tear-Out Diagnostic, and Laser Dark Slate with TSP Cubic Plotter Paths](docs/assets/burin-vec-hero-showcase.png)
+[![Walnut relief of Abraham Lincoln under raking light, with a 60° V-bit and 6.6 px pitch](docs/assets/studio-poster.png)](docs/assets/burin-vec-showcase.mp4)
 
-Turn any photograph, portrait, sculpture study, or illustration into editable variable-width engraving vectors that wrap organically around 3D form, resolve crisp micro-detail on eyes and creases, taper through delicate broken-dash stipple highlights, cross-hatch into `62°` diamond lozenges only in deep shadows, and export straight to **Inkscape / Illustrator**, **AxiDraw / LightBurn**, or **GRBL / LinuxCNC / Mach3 / ShopBot** V-bit CNC routers.
+The Studio processes images locally using a 22.2 KB WebAssembly kernel. The same C99 kernel runs natively in Python. A pure TypeScript implementation is available for runtimes without WebAssembly.
 
-Zero ML weights. Zero GPU. Zero cloud uploads. One freestanding C99 kernel compiled natively for Python and to **`22.2 KB` freestanding WebAssembly** with an exact `0.0`-ULP zero-dependency TypeScript mirror and static client-side browser Studio.
+## Use the Studio
 
-## Interactive Sculpting Studio (`web/`)
+Open the hosted Studio or run `python3 -m http.server -d web 8080` from the repository root. Choose a [public-domain photograph or painting](web/demos/ATTRIBUTION.md), or drop a PNG, JPEG or WebP on the bench.
 
-Open the **[live hosted Studio](https://lumonopolis.github.io/burin-vec/)** or run locally with any static server (`python3 -m http.server -d web 8080`):
-- **Three bundled Public-Domain plates** (*Abraham Lincoln* 1863, Vermeer's *Girl with a Pearl Earring*, *Statue of Liberty*) plus drag-and-drop and keyboard-accessible local raster upload (`PNG` / `JPEG` / `WebP`).
-- **Four 1-click craft presets:** **Banknote** (`3.6 px` Treasury intaglio with adaptive micro-detail + broken-dash highlight stipple + `62°` shadow lozenges), **Copperplate** (`5.0 px` classic etching), **Woodcut** (`7.2 px` bold linocut swells), and **3D V-Carve** (`6.2 px` CNC grooves).
-- **Live Interactive Sculpting Brushes:**
-  - **Flow Brush** — paint directional guide strokes directly on the plate to steer the double-angle ETF flow field locally with instant WASM re-engrave.
-  - **Detail Brush** — paint focus zones (eyes, lips, jewelry) to tighten adaptive local pitch and deepen cross-hatching, backed by unified `Undo` (`Cmd/Ctrl+Z`) and `Clear`.
-  - **Invert Tone** — flips plate tone with an elevated dark-slate black floor for laser engraving dark slate / anodized aluminum and negative brass or rubber stamps.
-- **Live 60 fps PBR Raking Light & Visual Wood Tear-Out Diagnostic:**
-  - Orbit the interactive **Light** puck across **5 physical substrates** (**Brushed Brass**, **Walnut**, **Maple**, **Slate**, and **Cotton Rag** intaglio paper) shaded directly from the cubic-exact CSG V-bit heightfield.
-  - Toggle **Tear-Out** to run a 2-pass morphological opening directly on the physical heightfield and highlight fragile wood crests (`<0.35 mm` crimson collapse risk, `<0.65 mm` amber tight ridge) in real time.
-- **Workshop-Grade Multi-Controller CNC CAM:**
-  - Native post-processors for **GRBL (`.nc`)**, **LinuxCNC (`.ngc`)**, **Mach3/Mach4 (`.tap`)**, and **ShopBot OpenSBP (`.sbp` with `%(25)` runtime unit-mismatch guard)**.
-  - Physical `mm (G21)` / `in (G20)` workpiece width & live aspect height, Max Depth clamp, Multi-Pass Stepdown (bounded `≥ 0.05 mm`, `≤ 64` passes), Safe Z, fail-safe Spindle RPM (`0` omits `M3`/`M5`), Feed & Plunge rates, live groove-spacing tear-out alert, and estimated machining time. *(CSG-simulated toolpath — always verify work zero and air-cut or scrap-test first.)*
+1. **Proof** shows the print. Try Banknote, Copper, Woodcut or V-carve. Drag the diamond on a scale or focus it and use the arrow keys.
+2. **Flow Brush** steers the strokes along a drawn guide. Use **Detail** to tighten the spacing in a small region. Undo the last mark with Ctrl/Cmd+Z or remove all marks with **Clear**.
+3. **Split** compares the source and proof with a draggable divider. **Paths** shows the underlying strokes. **Invert** reverses the tone for dark stock.
+4. **Plate** shows the relief in brass, walnut, maple, slate or cotton rag. Select a 30°, 60° or 90° bit. Drag the green lamp around the ring, step by 5° with the arrow keys, or press Home to reset it.
+5. **Tear-out** marks narrow ridges in crimson and amber. Try widening the line pitch and compare the fragile share on the same stock. The map estimates risk from the simulated geometry.
+6. **Work order** links width and height to preserve the image proportions. Check units, depth, stepdown, safe Z, spindle, feed and plunge. Verify the simulated toolpath with an air-cut or scrap test before cutting final stock.
+
+Use **SVG Ribbon** for variable-width editing, **SVG Plotter** for ordered pen paths or **PNG** for the selected view. **G-code** uses the selected controller and units. GRBL, LinuxCNC, Mach3/4 and ShopBot use `.nc`, `.ngc`, `.tap` and `.sbp` respectively.
 
 ## Why `burin-vec`
 
@@ -39,7 +34,7 @@ Existing engraving and halftone tools force an ugly trade-off:
 3. **Analytical union-transmittance burin modulation + broken-dash stipple** — solves $f_{\text{total}} = 1 - (1 - f_1)(1 - f_2)$ per sample with rhythmic light-midtone dot/dash breaks, highlight needle tapers, and an elevated inverted black-floor toe for spotless laser slate.
 4. **Compact cubic SVG & workshop-safe multi-controller 3D-RDP CNC toolpaths** — `49.1×` cubic compression, `88.0%` TSP pen-up travel savings, compact relative SVG 1.1 paths, and Z-safe multi-controller CNC output with exact `0.0`-ULP Python/C99 ↔ WASM ↔ Pure-TS parity.
 
-## Four Zero-Friction Exports
+## CLI exports
 
 | Format | CLI `--format` | Target Workflow |
 |---|---|---|
@@ -108,4 +103,4 @@ Full 8-case analytical suite, real-execution head-to-head comparison against OSS
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE).
+The code uses the [MIT license](LICENSE). The Studio includes Bodoni Moda under the [SIL Open Font License](web/fonts/bodoni-moda-OFL.txt).

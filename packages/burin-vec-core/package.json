@@ -1,6 +1,6 @@
 {
   "name": "burin-vec-core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Zero-dependency deterministic anisotropic flow-field copperplate, woodcut, laser slate & 3D CNC V-carve engraving engine (22.2 KB WASM + pure TS).",
   "author": "Lumonopolis",
   "license": "MIT",
