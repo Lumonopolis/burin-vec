@@ -30,7 +30,7 @@ Switch to **Plate** to inspect 30°/60°/90° relief across brass, walnut, maple
 
 ## Quickstart
 
-Requires Python `>= 3.10` and a C99 compiler (`cc`, `clang`, or `gcc`) on first native import. Download `burin_vec-0.2.0-py3-none-any.whl` from [GitHub Releases](https://github.com/Lumonopolis/burin-vec/releases) or install from a local checkout:
+Requires Python `>= 3.10` and a C99 compiler (`cc`, `clang`, or `gcc`) on first native use. Download `burin_vec-0.2.0-py3-none-any.whl` from [GitHub Releases](https://github.com/Lumonopolis/burin-vec/releases) or install from a local checkout:
 
 ```bash
 pip install ./burin_vec-0.2.0-py3-none-any.whl   # or from a checkout: pip install -e .
