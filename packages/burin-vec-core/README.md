@@ -7,10 +7,8 @@ Zero-dependency TypeScript + freestanding `22.2 KiB` WebAssembly kernel that tur
 
 ## Install
 
-Download `burin-vec-core-0.2.0.tgz` from [GitHub Releases](https://github.com/Lumonopolis/burin-vec/releases):
-
 ```bash
-npm install ./burin-vec-core-0.2.0.tgz
+npm install burin-vec-core
 ```
 
 ## Quickstart
