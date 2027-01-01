@@ -12,8 +12,8 @@ trap 'rm -f "$OBJ"' EXIT
 OUT="$ROOT/packages/burin-vec-core/src/burin_vec_accel.wasm"
 mkdir -p "$(dirname "$OUT")"
 
-"$CLANG" --target=wasm32 -O3 -ffp-contract=off -std=c99 -nostdlib -fno-builtin -c "$SRC" -o "$OBJ"
-"$WASMLD" --no-entry --strip-all \
+"$CLANG" --target=wasm32 -Os -msimd128 -mbulk-memory -ffp-contract=off -std=c99 -nostdlib -fno-builtin -Wall -Wextra -c "$SRC" -o "$OBJ"
+"$WASMLD" --no-entry --strip-all --gc-sections \
   --export=bv_wasm_mark \
   --export=bv_wasm_reset \
   --export=bv_wasm_alloc \
@@ -22,7 +22,11 @@ mkdir -p "$(dirname "$OUT")"
   --export=bv_compute_detail_map \
   --export=bv_trace_streamlines \
   --export=bv_fit_cubics \
+  --export=bv_modulate_and_fit \
+  --export=bv_sort_strokes_tsp \
   --initial-memory=4194304 \
   "$OBJ" -o "$OUT"
 chmod 644 "$OUT"
-ls -lh "$OUT"
+ls -la "$OUT"
+WASM_BYTES=$(wc -c < "$OUT" | tr -d ' ')
+echo "WASM size: ${WASM_BYTES} bytes ($(awk "BEGIN{printf \"%.2f\", $WASM_BYTES/1024}") KB)"

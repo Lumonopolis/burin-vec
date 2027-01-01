@@ -1,12 +1,10 @@
 """5-stage deterministic anisotropic flow-field copperplate, woodcut & V-carve engraving engine.
 
 Stages:
-  1. Multi-scale Gaussian tone map + 2x2 structure tensor + double-angle harmonic ETF diffusion (C99).
-  2. Jobard-Lefer evenly-spaced RK2 streamlines along primary tangent field + shadow orthogonal cross-hatch (C99).
-  3. Exact analytical area-preserving photometric burin width modulation (f_total = 1 - (1 - f1)(1 - f2))
-     with specular highlight splitting and tapered burin entry/exit flicks.
-  4. Schneider least-squares cubic Bézier + width-profile fitting.
-  5. Greedy nearest-neighbor + reversal path sorting minimizing rapid pen-up / CNC rapid travel.
+  1. Multi-scale Gaussian tone map + band-limited 2x2 structure tensor + double-angle harmonic ETF diffusion (C99).
+  2. Jobard-Lefer evenly-spaced RK2 streamlines with O(1) self-collision along primary tangent field + shadow cross-hatch (C99).
+  3. Exact Voronoi local-spacing photometric equilibration + duty-cycle stipple + batched Schneider cubic Bézier fitting (C99).
+  4. Fast greedy nearest-neighbor + reversal TSP stroke ordering minimizing rapid pen-up / CNC rapid travel (C99).
 """
 from __future__ import annotations
 
@@ -25,6 +23,9 @@ import numpy as np
 
 _LIB: ctypes.CDLL | None = None
 _MAX_PIXELS = 33_554_432
+_MAX_PTS_CAP = 16_777_216
+_MAX_STROKES_CAP = 4_194_304
+_MAX_CUBICS_CAP = 4_194_304
 
 
 def _find_c_compiler() -> str:
@@ -106,6 +107,20 @@ def _load_accel() -> ctypes.CDLL:
         f32p, f32p, ctypes.c_int, ctypes.c_float, ctypes.c_float, f32p, ctypes.c_int
     ]
     lib.bv_fit_cubics.restype = ctypes.c_int
+    lib.bv_modulate_and_fit.argtypes = [
+        f32p, i32p, ctypes.c_int,
+        f32p, i32p, ctypes.c_int, ctypes.c_float,
+        f32p, f32p, ctypes.c_int, ctypes.c_int,
+        ctypes.c_float, ctypes.c_float, ctypes.c_int, ctypes.c_int,
+        ctypes.c_float, ctypes.c_float, ctypes.c_float, ctypes.c_float, ctypes.c_float,
+        ctypes.c_float, ctypes.c_float, ctypes.c_float, ctypes.c_float,
+        ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        f32p, f32p, i32p, f32p, i32p,
+    ]
+    lib.bv_modulate_and_fit.restype = ctypes.c_int
+    lib.bv_sort_strokes_tsp.argtypes = [
+        f32p, f32p, ctypes.c_int, i32p, u8p,
+    ]
     _LIB = lib
     return lib
 
@@ -175,6 +190,47 @@ def _sample_bilinear_arr(arr: np.ndarray, pts: np.ndarray) -> np.ndarray:
     return (v00 + fx * (v10 - v00)) * (1.0 - fy) + (v01 + fx * (v11 - v01)) * fy
 
 
+def _reverse_stroke(st: EngravingStroke) -> EngravingStroke:
+    pts = st.points[::-1].copy()
+    rads = st.radii[::-1].copy()
+    cubs = [
+        CubicSegment(c.p3, c.p2, c.p1, c.p0, c.r3, c.r0)
+        for c in reversed(st.cubics)
+    ]
+    return EngravingStroke(layer=st.layer, points=pts, radii=rads, cubics=cubs)
+
+
+def _sort_strokes_tsp(strokes: list[EngravingStroke]) -> list[EngravingStroke]:
+    """Greedy nearest-neighbor + reversal path sort per layer via C99 bv_sort_strokes_tsp."""
+    if len(strokes) <= 2:
+        return list(strokes)
+    lib = _load_accel()
+    u8p = ctypes.POINTER(ctypes.c_uint8)
+    i32p = ctypes.POINTER(ctypes.c_int32)
+    f32p = ctypes.POINTER(ctypes.c_float)
+    ordered_all: list[EngravingStroke] = []
+    for layer_name in ("primary", "crosshatch"):
+        sub = [s for s in strokes if s.layer == layer_name]
+        n = len(sub)
+        if n <= 2:
+            ordered_all.extend(sub)
+            continue
+        starts = np.ascontiguousarray([s.points[0] for s in sub], dtype=np.float32)
+        ends = np.ascontiguousarray([s.points[-1] for s in sub], dtype=np.float32)
+        order = np.empty(n, dtype=np.int32)
+        rev = np.empty(n, dtype=np.uint8)
+        lib.bv_sort_strokes_tsp(
+            starts.ctypes.data_as(f32p),
+            ends.ctypes.data_as(f32p),
+            n,
+            order.ctypes.data_as(i32p),
+            rev.ctypes.data_as(u8p),
+        )
+        for idx, is_rev in zip(order.tolist(), rev.tolist()):
+            ordered_all.append(_reverse_stroke(sub[idx]) if is_rev else sub[idx])
+    return ordered_all
+
+
 def _fit_cubic_chain(
     pts: np.ndarray,
     rads: np.ndarray,
@@ -206,130 +262,6 @@ def _fit_cubic_chain(
     ]
 
 
-def _modulate_and_split(
-    raw_lines: list[np.ndarray],
-    tone: np.ndarray,
-    detail: np.ndarray | None,
-    *,
-    layer: str,
-    pitch_px: float,
-    cross_enabled: bool,
-    cross_thresh: float,
-    cross_strength: float,
-    gamma: float,
-    stipple_strength: float,
-    highlight_toe: float,
-    min_r_cut: float,
-    min_len_px: float,
-    curve_tol: float,
-    width_tol: float,
-) -> list[EngravingStroke]:
-    """Apply exact analytical photometric burin modulation with adaptive micro-detail local pitch,
-    spotless highlight/slate toe, Treasury broken-dash stipple transitions, and compact cubic fitting.
-    """
-    out: list[EngravingStroke] = []
-    max_r_ratio = 0.47 if layer == "crosshatch" else 0.575
-    pitch_comp = 1.08
-    toe_lo = highlight_toe
-    toe_hi = highlight_toe + 0.050
-    inv_toe = 1.0 / max(1e-4, toe_hi - toe_lo)
-    stip_period = max(5.2, pitch_px * 1.85)
-    two_pi = 2.0 * math.pi
-
-    for li, pts in enumerate(raw_lines):
-        if len(pts) < 3:
-            continue
-        m = len(pts)
-        d_raw = np.clip(_sample_bilinear_arr(tone, pts), 0.0, 1.0)
-        det = np.clip(_sample_bilinear_arr(detail, pts), 0.0, 1.0) if detail is not None else np.zeros(m, dtype=np.float64)
-        local_pitch = pitch_px / (1.0 + 0.58 * det)
-        max_r = max_r_ratio * local_pitch
-
-        # Spotless highlight / dark-slate black-floor toe
-        if toe_lo > 0.0:
-            t_toe = np.clip((d_raw - toe_lo) * inv_toe, 0.0, 1.0)
-            toe_gate = t_toe * t_toe * (3.0 - 2.0 * t_toe)
-            d_clean = np.where(d_raw <= toe_lo, 0.0, d_raw * toe_gate)
-        else:
-            d_clean = d_raw
-
-        d = np.power(d_clean, gamma) if gamma != 1.0 else d_clean
-        # Shadow-density lift above 0.78 + Jobard-Lefer spacing compensation for rich velvet blacks
-        d_eff = d + np.clip((d - 0.78) / 0.22, 0.0, 1.0) * 0.09
-
-        if cross_enabled:
-            eff_ct = np.clip(cross_thresh - np.where(det > 0.65, ((det - 0.65) / 0.35) * 0.14, 0.0), 0.08, 0.96)
-            u = np.clip((d - eff_ct) / np.maximum(1e-4, 1.0 - eff_ct), 0.0, 1.0)
-            f2 = np.clip(cross_strength * (u ** 1.15) * d, 0.0, 0.88)
-            if layer == "crosshatch":
-                f = f2
-            else:
-                f = np.clip((d_eff - f2) / np.maximum(0.12, 1.0 - f2), 0.0, 1.12)
-        else:
-            f = np.clip(d_eff, 0.0, 1.12)
-
-        radii = np.clip(0.5 * local_pitch * pitch_comp * f, 0.0, max_r)
-
-        # Light 5-tap Gaussian width smoothing for silky burin swells
-        if m >= 5:
-            sm = radii.copy()
-            sm[1] = 0.25 * radii[0] + 0.50 * radii[1] + 0.25 * radii[2]
-            sm[-2] = 0.25 * radii[-3] + 0.50 * radii[-2] + 0.25 * radii[-1]
-            sm[2:-2] = (
-                0.06 * radii[:-4] + 0.24 * radii[1:-3] + 0.40 * radii[2:-2]
-                + 0.24 * radii[3:-1] + 0.06 * radii[4:]
-            )
-            radii = sm
-
-        # Treasury broken-dash / rhythmic stipple transition in light midtones (d in [toe_lo, 0.25])
-        if layer == "primary" and stipple_strength > 0.02:
-            s_arc = np.zeros(m, dtype=np.float64)
-            seg_d = np.hypot(np.diff(pts[:, 0]), np.diff(pts[:, 1]))
-            s_arc[1:] = np.cumsum(seg_d)
-            phi = (((li * 2654435761) & 0xFFFF) / 65536.0) * two_pi
-            u_st = np.clip((0.25 - d) / 0.20, 0.0, 1.0) * stipple_strength
-            # Do not chop high-detail eye/lip focal features into dots
-            u_st = u_st * np.clip(1.0 - det * 0.9, 0.0, 1.0)
-            wave = 0.5 + 0.5 * np.cos((two_pi / stip_period) * s_arc + phi)
-            in_band = (u_st > 0.03) & (radii >= min_r_cut)
-            cut_off = in_band & (wave < u_st * 0.68)
-            boost_on = in_band & (~cut_off)
-            radii = np.where(cut_off, 0.0, radii)
-            radii = np.where(boost_on, np.minimum(max_r, radii * (1.0 + 0.26 * u_st)), radii)
-
-        # Split across bright highlights & stipple lifts (r < min_r_cut) into crisp individual burin cuts
-        active = radii >= min_r_cut
-        i = 0
-        while i < m:
-            if not active[i]:
-                i += 1
-                continue
-            j = i
-            while j < m and active[j]:
-                j += 1
-            a = max(0, i - 1)
-            b = min(m, j + 1)
-            sub_p = pts[a:b].astype(np.float64, copy=True)
-            sub_r = radii[a:b].astype(np.float64, copy=True)
-            if len(sub_p) >= 3:
-                diffs = np.diff(sub_p, axis=0)
-                slen = float(np.sum(np.hypot(diffs[:, 0], diffs[:, 1])))
-                if slen >= min_len_px:
-                    if i > 0:
-                        sub_r[0] = 0.08
-                    else:
-                        sub_r[0] *= 0.90
-                    if j < m:
-                        sub_r[-1] = 0.08
-                    else:
-                        sub_r[-1] *= 0.90
-                    cubics = _fit_cubic_chain(sub_p, sub_r, curve_tol=curve_tol, width_tol=width_tol)
-                    if cubics:
-                        out.append(EngravingStroke(layer=layer, points=sub_p, radii=sub_r, cubics=cubics))
-            i = j
-    return out
-
-
 def _pen_up_travel(strokes: list[EngravingStroke]) -> float:
     if len(strokes) < 2:
         return 0.0
@@ -341,55 +273,146 @@ def _pen_up_travel(strokes: list[EngravingStroke]) -> float:
     return tot
 
 
-def _reverse_stroke(st: EngravingStroke) -> EngravingStroke:
-    pts = st.points[::-1].copy()
-    rads = st.radii[::-1].copy()
-    cubs = [
-        CubicSegment(c.p3, c.p2, c.p1, c.p0, c.r3, c.r0)
-        for c in reversed(st.cubics)
-    ]
-    return EngravingStroke(layer=st.layer, points=pts, radii=rads, cubics=cubs)
+def _run_modulate_fit_sort(
+    lib: ctypes.CDLL,
+    raw_xy: np.ndarray,
+    raw_off: np.ndarray,
+    n_raw: int,
+    tone: np.ndarray,
+    detail_ptr: ctypes.POINTER(ctypes.c_float),
+    W: int,
+    H: int,
+    *,
+    cr_xy: np.ndarray | None = None,
+    cr_off: np.ndarray | None = None,
+    n_cr: int = 0,
+    cr_pitch_px: float = 0.0,
+    layer: str,
+    pitch_px: float,
+    primary_pitch_px: float,
+    cross_enabled: bool,
+    cross_thresh: float,
+    cross_strength: float,
+    gamma: float,
+    stipple_strength: float,
+    highlight_toe: float,
+    min_r_cut: float,
+    min_len_px: float,
+    curve_tol: float,
+    width_tol: float,
+) -> tuple[list[EngravingStroke], float, tuple[float, float] | None, tuple[float, float] | None]:
+    if n_raw <= 0:
+        return [], 0.0, None, None
+    total_raw = int(raw_off[n_raw])
+    if total_raw < 3:
+        return [], 0.0, None, None
 
+    u8p = ctypes.POINTER(ctypes.c_uint8)
+    i32p = ctypes.POINTER(ctypes.c_int32)
+    f32p = ctypes.POINTER(ctypes.c_float)
 
-def _sort_strokes_tsp(strokes: list[EngravingStroke]) -> list[EngravingStroke]:
-    """Greedy nearest-neighbor + reversal path sort per layer minimizing pen-up travel."""
-    if len(strokes) <= 2:
-        return list(strokes)
+    max_out_pts = min(_MAX_PTS_CAP, max(1024, total_raw * 2 + n_raw * 4 + 1024))
+    max_out_cubs = min(_MAX_CUBICS_CAP, max(1024, total_raw + n_raw * 2 + 1024))
+    max_out_strokes = min(_MAX_STROKES_CAP, max(256, (total_raw // 2) + n_raw + 256))
 
-    ordered_all: list[EngravingStroke] = []
-    for layer_name in ("primary", "crosshatch"):
-        sub = [s for s in strokes if s.layer == layer_name]
-        n = len(sub)
-        if n <= 2:
-            ordered_all.extend(sub)
-            continue
+    out_pts = np.empty((max_out_pts, 2), dtype=np.float32)
+    out_rads = np.empty(max_out_pts, dtype=np.float32)
+    out_pt_off = np.empty(max_out_strokes + 1, dtype=np.int32)
+    out_cubs = np.empty((max_out_cubs, 10), dtype=np.float32)
+    out_cub_off = np.empty(max_out_strokes + 1, dtype=np.int32)
 
-        starts = np.array([s.points[0] for s in sub], dtype=np.float64)
-        ends = np.array([s.points[-1] for s in sub], dtype=np.float64)
-        cur = int(np.argmin(starts[:, 0] ** 2 + starts[:, 1] ** 2))
-        res = [sub[cur]]
-        cur_pt = ends[cur]
-        rem_idx = set(range(n))
-        rem_idx.remove(cur)
+    cr_xy_ptr = cr_xy.ctypes.data_as(f32p) if (cr_xy is not None and n_cr > 0) else f32p()
+    cr_off_ptr = cr_off.ctypes.data_as(i32p) if (cr_off is not None and n_cr > 0) else i32p()
 
-        for _ in range(n - 1):
-            rem = np.fromiter(rem_idx, dtype=np.int32, count=len(rem_idx))
-            ds = (starts[rem, 0] - cur_pt[0]) ** 2 + (starts[rem, 1] - cur_pt[1]) ** 2
-            de = (ends[rem, 0] - cur_pt[0]) ** 2 + (ends[rem, 1] - cur_pt[1]) ** 2
-            bs = int(np.argmin(ds))
-            be = int(np.argmin(de))
-            if ds[bs] <= de[be]:
-                nxt = int(rem[bs])
-                st_out = sub[nxt]
-                cur_pt = ends[nxt]
-            else:
-                nxt = int(rem[be])
-                st_out = _reverse_stroke(sub[nxt])
-                cur_pt = starts[nxt]
-            rem_idx.remove(nxt)
-            res.append(st_out)
-        ordered_all.extend(res)
-    return ordered_all
+    n_out = lib.bv_modulate_and_fit(
+        raw_xy.ctypes.data_as(f32p),
+        raw_off.ctypes.data_as(i32p),
+        n_raw,
+        cr_xy_ptr,
+        cr_off_ptr,
+        n_cr if (cr_xy is not None and cr_off is not None and n_cr > 0) else 0,
+        ctypes.c_float(cr_pitch_px),
+        tone.ctypes.data_as(f32p),
+        detail_ptr,
+        W, H,
+        ctypes.c_float(pitch_px),
+        ctypes.c_float(primary_pitch_px),
+        1 if layer == "crosshatch" else 0,
+        1 if cross_enabled else 0,
+        ctypes.c_float(cross_thresh),
+        ctypes.c_float(cross_strength),
+        ctypes.c_float(gamma),
+        ctypes.c_float(stipple_strength),
+        ctypes.c_float(highlight_toe),
+        ctypes.c_float(min_r_cut),
+        ctypes.c_float(min_len_px),
+        ctypes.c_float(curve_tol),
+        ctypes.c_float(width_tol),
+        max_out_pts,
+        max_out_cubs,
+        max_out_strokes,
+        out_pts.ctypes.data_as(f32p),
+        out_rads.ctypes.data_as(f32p),
+        out_pt_off.ctypes.data_as(i32p),
+        out_cubs.ctypes.data_as(f32p),
+        out_cub_off.ctypes.data_as(i32p),
+    )
+    if n_out <= 0:
+        return [], 0.0, None, None
+
+    pt_off = out_pt_off[: n_out + 1]
+    cub_off = out_cub_off[: n_out + 1]
+    starts = np.ascontiguousarray(out_pts[pt_off[:-1]], dtype=np.float32)
+    ends = np.ascontiguousarray(out_pts[pt_off[1:] - 1], dtype=np.float32)
+
+    layer_travel = 0.0
+    if n_out >= 2:
+        diffs = starts[1:].astype(np.float64) - ends[:-1].astype(np.float64)
+        layer_travel = float(np.sum(np.hypot(diffs[:, 0], diffs[:, 1])))
+    first_start = (float(starts[0, 0]), float(starts[0, 1]))
+    last_end = (float(ends[-1, 0]), float(ends[-1, 1]))
+
+    order = np.empty(n_out, dtype=np.int32)
+    rev = np.empty(n_out, dtype=np.uint8)
+    lib.bv_sort_strokes_tsp(
+        starts.ctypes.data_as(f32p),
+        ends.ctypes.data_as(f32p),
+        n_out,
+        order.ctypes.data_as(i32p),
+        rev.ctypes.data_as(u8p),
+    )
+
+    used_pts = int(pt_off[n_out])
+    used_cubs = int(cub_off[n_out])
+    pts_f64 = out_pts[:used_pts].astype(np.float64)
+    rads_f64 = out_rads[:used_pts].astype(np.float64)
+    cub_list = out_cubs[:used_cubs].tolist()
+    pt_off_l = pt_off.tolist()
+    cub_off_l = cub_off.tolist()
+    order_l = order.tolist()
+    rev_l = rev.tolist()
+
+    strokes: list[EngravingStroke] = []
+    for idx, is_rev in zip(order_l, rev_l):
+        p0, p1 = pt_off_l[idx], pt_off_l[idx + 1]
+        c0, c1 = cub_off_l[idx], cub_off_l[idx + 1]
+        if is_rev:
+            sub_p = pts_f64[p0:p1][::-1].copy()
+            sub_r = rads_f64[p0:p1][::-1].copy()
+            cubs = [
+                CubicSegment((c[6], c[7]), (c[4], c[5]), (c[2], c[3]), (c[0], c[1]), c[9], c[8])
+                for c in reversed(cub_list[c0:c1])
+            ]
+        else:
+            sub_p = pts_f64[p0:p1].copy()
+            sub_r = rads_f64[p0:p1].copy()
+            cubs = [
+                CubicSegment((c[0], c[1]), (c[2], c[3]), (c[4], c[5]), (c[6], c[7]), c[8], c[9])
+                for c in cub_list[c0:c1]
+            ]
+        strokes.append(EngravingStroke(layer=layer, points=sub_p, radii=sub_r, cubics=cubs))
+
+    return strokes, layer_travel, first_start, last_end
 
 
 def _pack_brush_segments(
@@ -477,7 +500,7 @@ def engrave_image(
     base_angle_deg = _clean_float(base_angle_deg, -22.0, -3600.0, 3600.0)
     sigma_grad = _clean_float(sigma_grad, 1.4, 0.3, 24.0)
     sigma_tensor = _clean_float(sigma_tensor, 3.2, 0.5, 32.0)
-    edge_boost = _clean_float(edge_boost, 0.12, 0.0, 2.0)
+    edge_boost = _clean_float(edge_boost, 0.14, 0.0, 2.0)
     cross_thresh = _clean_float(cross_thresh, 0.50, 0.05, 0.98)
     cross_strength = _clean_float(cross_strength, 0.72, 0.0, 1.0)
     cross_pitch_ratio = _clean_float(cross_pitch_ratio, 1.22, 0.85, 4.0)
@@ -498,7 +521,6 @@ def engrave_image(
     coh = np.empty((H, W), dtype=np.float32)
     tone = np.empty((H, W), dtype=np.float32)
 
-    # Stage 1: Structure tensor + double-angle harmonic ETF + micro-detail tone map
     lib.bv_compute_etf(
         gray.ctypes.data_as(u8p),
         W, H,
@@ -544,12 +566,45 @@ def engrave_image(
     if invert_tone:
         np.subtract(np.float32(1.0), tone, out=tone)
 
-    # Stage 2: Adaptive Jobard-Lefer evenly-spaced RK2 streamlines + oblique diamond cross-hatch
-    step_px = max(1.0, min(2.0, pitch * 0.28))
+    step_px = max(1.45, min(2.5, pitch * 0.42))
     max_pts = min(1_500_000, max(65536, int((W * H) / max(1.0, pitch * step_px) * 4.5)))
     max_strokes = min(65536, max(2048, int((W * H) / max(1.0, pitch * pitch) * 1.6)))
     out_xy = np.empty((max_pts, 2), dtype=np.float32)
     out_off = np.empty(max_strokes + 1, dtype=np.int32)
+
+    cross_enabled = bool(cross_hatch and cross_strength > 0.02)
+    cross_pitch = min(128.0, pitch * max(0.85, float(cross_pitch_ratio)))
+    min_r_cut = max(0.10, pitch * 0.024)
+    min_len_pri = max(2.4, pitch * 0.62) if stipple_strength > 0.05 else max(6.0, pitch * 1.65)
+    min_len_cr = max(5.5, pitch * 1.45)
+    toe = 0.135 if invert_tone else 0.025
+
+    cr_xy: np.ndarray | None = None
+    cr_off: np.ndarray | None = None
+    n_cr = 0
+    raw_pt_cnt = 0
+    if cross_enabled:
+        n_cr = lib.bv_trace_streamlines(
+            tx.ctypes.data_as(f32p), ty.ctypes.data_as(f32p), tone.ctypes.data_as(f32p), detail_ptr,
+            W, H,
+            ctypes.c_float(cross_pitch),
+            ctypes.c_float(0.60),
+            ctypes.c_float(step_px),
+            ctypes.c_float(max(4.0, cross_pitch * 1.0)),
+            ctypes.c_float(cross_thresh),
+            ctypes.c_float(cross_angle_deg),
+            max_pts, max_strokes,
+            out_xy.ctypes.data_as(f32p),
+            out_off.ctypes.data_as(i32p),
+        )
+        if n_cr > 0:
+            tot_cr = int(out_off[n_cr])
+            raw_pt_cnt += tot_cr
+            if tot_cr >= 3:
+                cr_xy = np.array(out_xy[:tot_cr], dtype=np.float32, copy=True, order="C")
+                cr_off = np.array(out_off[: n_cr + 1], dtype=np.int32, copy=True, order="C")
+            else:
+                n_cr = 0
 
     n_pri = lib.bv_trace_streamlines(
         tx.ctypes.data_as(f32p), ty.ctypes.data_as(f32p), tone.ctypes.data_as(f32p), detail_ptr,
@@ -564,60 +619,37 @@ def engrave_image(
         out_xy.ctypes.data_as(f32p),
         out_off.ctypes.data_as(i32p),
     )
-    pri_lines = [out_xy[out_off[k]:out_off[k + 1]].copy() for k in range(n_pri)]
-    raw_pt_cnt = int(out_off[n_pri]) if n_pri > 0 else 0
-
-    cross_lines: list[np.ndarray] = []
-    cross_pitch = min(128.0, pitch * max(0.85, float(cross_pitch_ratio)))
-    if cross_hatch and cross_strength > 0.02:
-        n_cr = lib.bv_trace_streamlines(
-            tx.ctypes.data_as(f32p), ty.ctypes.data_as(f32p), tone.ctypes.data_as(f32p), detail_ptr,
-            W, H,
-            ctypes.c_float(cross_pitch),
-            ctypes.c_float(0.60),
-            ctypes.c_float(step_px),
-            ctypes.c_float(max(4.0, cross_pitch * 1.0)),
-            ctypes.c_float(cross_thresh),
-            ctypes.c_float(cross_angle_deg),
-            max_pts, max_strokes,
-            out_xy.ctypes.data_as(f32p),
-            out_off.ctypes.data_as(i32p),
-        )
-        cross_lines = [out_xy[out_off[k]:out_off[k + 1]].copy() for k in range(n_cr)]
-        raw_pt_cnt += int(out_off[n_cr]) if n_cr > 0 else 0
-
-    # Stage 3 & 4: Photometric adaptive burin modulation + stipple transitions + cubic Bézier fitting
-    min_r_cut = max(0.10, pitch * 0.024)
-    min_len_pri = max(2.4, pitch * 0.62) if stipple_strength > 0.05 else max(6.0, pitch * 1.65)
-    min_len_cr = max(5.5, pitch * 1.45)
-    toe = 0.135 if invert_tone else 0.045
-    strokes = _modulate_and_split(
-        pri_lines, tone, detail, layer="primary", pitch_px=pitch,
-        cross_enabled=bool(cross_hatch and cross_strength > 0.02),
-        cross_thresh=cross_thresh, cross_strength=cross_strength, gamma=gamma,
-        stipple_strength=stipple_strength, highlight_toe=toe,
+    raw_pt_cnt += int(out_off[n_pri]) if n_pri > 0 else 0
+    strokes, unsorted_travel, _, prev_end = _run_modulate_fit_sort(
+        lib, out_xy, out_off, n_pri, tone, detail_ptr, W, H,
+        cr_xy=cr_xy, cr_off=cr_off, n_cr=n_cr, cr_pitch_px=cross_pitch,
+        layer="primary", pitch_px=pitch, primary_pitch_px=pitch,
+        cross_enabled=cross_enabled, cross_thresh=cross_thresh, cross_strength=cross_strength,
+        gamma=gamma, stipple_strength=stipple_strength, highlight_toe=toe,
         min_r_cut=min_r_cut, min_len_px=min_len_pri, curve_tol=curve_tol, width_tol=width_tol_f,
     )
-    if cross_lines:
-        strokes.extend(
-            _modulate_and_split(
-                cross_lines, tone, detail, layer="crosshatch", pitch_px=cross_pitch,
-                cross_enabled=True, cross_thresh=cross_thresh, cross_strength=cross_strength, gamma=gamma,
-                stipple_strength=0.0, highlight_toe=toe,
-                min_r_cut=min_r_cut, min_len_px=min_len_cr, curve_tol=curve_tol, width_tol=width_tol_f,
-            )
-        )
 
-    # Stage 5: TSP nearest-neighbor + reversal sorting
-    unsorted_travel = _pen_up_travel(strokes)
-    sorted_strokes = _sort_strokes_tsp(strokes)
-    sorted_travel = _pen_up_travel(sorted_strokes)
+    if cr_xy is not None and cr_off is not None and n_cr > 0:
+        cr_strokes, cr_travel, cr_start, _ = _run_modulate_fit_sort(
+            lib, cr_xy, cr_off, n_cr, tone, detail_ptr, W, H,
+            cr_pitch_px=cross_pitch,
+            layer="crosshatch", pitch_px=cross_pitch, primary_pitch_px=pitch,
+            cross_enabled=True, cross_thresh=cross_thresh, cross_strength=cross_strength,
+            gamma=gamma, stipple_strength=0.0, highlight_toe=toe,
+            min_r_cut=min_r_cut, min_len_px=min_len_cr, curve_tol=curve_tol, width_tol=width_tol_f,
+        )
+        if prev_end is not None and cr_start is not None:
+            unsorted_travel += math.hypot(cr_start[0] - prev_end[0], cr_start[1] - prev_end[1])
+        unsorted_travel += cr_travel
+        strokes.extend(cr_strokes)
+
+    sorted_travel = _pen_up_travel(strokes)
 
     return EngravingResult(
         width=W,
         height=H,
         pitch_px=pitch,
-        strokes=sorted_strokes,
+        strokes=strokes,
         raw_point_count=raw_pt_cnt,
         unsorted_travel_px=unsorted_travel,
         sorted_travel_px=sorted_travel,

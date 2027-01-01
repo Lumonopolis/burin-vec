@@ -287,9 +287,9 @@ async function exercise(browser, url, mobile) {
   await page.goto(url, { waitUntil: "networkidle" });
   await page.evaluate(() => document.fonts.ready);
   const initial = await ready();
-  assert.equal(initial.strokes, 3849);
+  assert.equal(initial.strokes, 3889);
   assert.equal(await el("#message").getAttribute("aria-live"), "polite");
-  assert.ok(initial.wasmBytes > 22000);
+  assert.ok(initial.wasmBytes > 22000 && initial.wasmBytes <= 32768);
   assert.match(await txt("#caption"), /Lincoln.*public domain/i);
   assert.ok(await el("#upload").evaluate(e => { e.focus(); const ok = document.activeElement === e; e.blur(); return ok; }));
   assert.equal(initial.viewMode, "engraving");
@@ -300,7 +300,7 @@ async function exercise(browser, url, mobile) {
   const proof = await sample();
   await capture(mobile ? "banknote_lincoln" : "hero_banknote_lincoln", false);
   if (mobile) await capture("full");
-  step("Open Lincoln on Banknote", ["WASM", "3,849 strokes", "Public domain credit", "Controls fit", "Work order folded"]);
+  step("Open Lincoln on Banknote", ["WASM", "3,889 strokes", "Public domain credit", "Controls fit", "Work order folded"]);
 
   await bundle("engraving");
   await activate("#work-toggle");

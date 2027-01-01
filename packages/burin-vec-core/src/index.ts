@@ -21,18 +21,24 @@ export {
   computeDetailMapTs,
   computeEtfTs,
   fitCubicsTs,
+  modulateAndFitTs,
+  sortStrokesTspTs,
   traceStreamlinesTs,
+  type ModulateAndFitOutput,
 } from "./pixel.js";
 export {
   applyFlowGuidesWasm,
   computeDetailMapWasm,
   computeEtfWasm,
+  engravePipelineWasm,
   fitCubicsWasm,
   getLoadedBurinWasm,
   getLoadedWasmByteLength,
   loadBurinWasm,
   traceStreamlinesWasm,
   type BurinWasmExports,
+  type WasmPipelineParams,
+  type WasmPipelineResult,
 } from "./wasm.js";
 export { engraveImage } from "./engrave.js";
 export {

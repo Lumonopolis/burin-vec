@@ -18,7 +18,7 @@ Turn a photograph into editable engraving strokes, pen-plotter paths, or 3D CNC 
 - **Interactive flow and detail sculpting:** Draw **Flow Brush** guides to steer strokes around eyes or folds, and use **Detail** to tighten local spacing.
 - **Physical relief & tear-out preview:** Inspect 30°/60°/90° V-carve relief in brass, walnut, maple, slate, or cotton rag under a movable raking light, with a tear-out overlay flagging fragile narrow ridges before you cut.
 - **Editable SVG & 4-controller CNC G-code:** Exports variable-width PowerStroke/ribbon SVG, travel-sorted plotter/laser SVG, JSON, and Z-safe GRBL (`.nc`), LinuxCNC (`.ngc`), Mach3/4 (`.tap`), and ShopBot (`.sbp`) toolpaths.
-- **Your files stay on your device:** Runs locally on CPU with identical output across Python/C99, the freestanding `22.2 KiB` WASM kernel, and pure TypeScript.
+- **Your files stay on your device:** Runs locally on CPU with identical output across Python/C99, the freestanding `31.4 KiB` WASM-SIMD128 kernel, and pure TypeScript.
 
 ## Using the Studio
 
@@ -64,7 +64,7 @@ Path("out.ngc").write_text(
 // npm install burin-vec-core
 import { loadBurinWasm, engraveImage, exportRibbonSvg, exportVcarveGcode } from "burin-vec-core";
 
-await loadBurinWasm(); // 22.2 KiB WASM kernel; omit for identical pure-TS fallback
+await loadBurinWasm(); // 31.4 KiB WASM-SIMD128 kernel; omit for identical pure-TS fallback
 const res = engraveImage(grayUint8, width, height, { pitchPx: 3.6, crossAngleDeg: 62, autoDetail: 0.72, stippleStrength: 0.68 });
 const svg = exportRibbonSvg(res);
 const gcode = exportVcarveGcode(res, { controller: "linuxcnc", widthMm: 150, vbitAngleDeg: 60, stepdownMm: 0.5, units: "mm" });
@@ -77,9 +77,9 @@ const gcode = exportVcarveGcode(res, { controller: "linuxcnc", widthMm: 150, vbi
 | `RasterCarve` (CLI) | `0.0816` / `0.960` | `0.1153` / `0.916` | `1,171–1,196 KB` | Fixed `22.5°` scanlines, 1 dialect |
 | `ZebraTrace` (Qt5) | `0.0609` / `0.971` | `0.0916` / `0.928` | — | Fixed wave grid, no CNC |
 | `Intagliizer` (web) | `0.2954` / `0.574` | `0.3072` / `0.536` | — | Bitmap mask bands |
-| **`burin-vec`** (`22.2 KiB` WASM kernel) | `0.0775` / `0.955` | `0.0804` / `0.938` | `736.6 KB` GRBL / `642.3 KB` ShopBot | Contour flow, `62°` hatch, brushes, 4 dialects |
+| **`burin-vec`** (`31.4 KiB` WASM-SIMD128 kernel) | **`0.0522`** / **`0.978`** | **`0.0543`** / **`0.971`** | `663.8 KB` GRBL / `571.2 KB` ShopBot | Contour flow, `62°` hatch, brushes, 4 dialects |
 
-Full 8-case analytical benchmarks, 1080p WASM timings (`840 ms`), 3-way parity, and CNC safety audit: [BENCHMARKS.md](BENCHMARKS.md).
+Full 8-case analytical benchmarks, 1080p WASM timings (`94.0 ms` normal / `113.7 ms` `nice -n 10`), 3-way parity, and CNC safety audit: [BENCHMARKS.md](BENCHMARKS.md).
 
 ## Safety, limits, and license
 

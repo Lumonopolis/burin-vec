@@ -1,7 +1,7 @@
 {
   "name": "burin-vec-core",
   "version": "0.2.0",
-  "description": "Turn photographs into editable engraving strokes, pen-plotter paths, and 3D CNC V-carve G-code (22.2 KiB WASM kernel + pure TypeScript).",
+  "description": "Turn photographs into editable engraving strokes, pen-plotter paths, and 3D CNC V-carve G-code (31.4 KiB WASM-SIMD128 kernel + pure TypeScript).",
   "author": "Lumonopolis",
   "license": "MIT",
   "homepage": "https://lumonopolis.github.io/burin-vec/",

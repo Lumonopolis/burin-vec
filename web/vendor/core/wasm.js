@@ -15,6 +15,8 @@ function validateExports(ex) {
         "bv_compute_detail_map",
         "bv_trace_streamlines",
         "bv_fit_cubics",
+        "bv_modulate_and_fit",
+        "bv_sort_strokes_tsp",
     ];
     for (const name of required) {
         if (!(name in ex))
@@ -224,6 +226,262 @@ export function fitCubicsWasm(wasm, ptsXy, rads, nPts, curveTol, widthTol, maxCu
         const f32Out = new Float32Array(wasm.memory.buffer);
         const outCubics = f32Out.slice(outPtr >>> 2, (outPtr >>> 2) + count * 10);
         return { outCubics, count };
+    }
+    finally {
+        wasm.bv_wasm_reset(mark);
+    }
+}
+function unpackSortedLayerFromFlat(layer, count, ptsXy, ptsBase, rads, radsBase, ptOff, ptOffBase, cubics, cubBase, cubOff, cubOffBase, order, orderBase, rev, revBase, dest) {
+    const totalPts = ptOff[ptOffBase + count];
+    const allPts = new Float64Array(totalPts * 2);
+    const allRads = new Float64Array(totalPts);
+    let ptCur = 0;
+    for (let s = 0; s < count; s++) {
+        const idx = order[orderBase + s];
+        const isRev = rev[revBase + s] !== 0;
+        const p0 = ptOff[ptOffBase + idx];
+        const p1 = ptOff[ptOffBase + idx + 1];
+        const m = p1 - p0;
+        const dstP0 = ptCur * 2;
+        if (!isRev) {
+            for (let k = 0; k < m; k++) {
+                allPts[dstP0 + 2 * k] = ptsXy[ptsBase + 2 * (p0 + k)];
+                allPts[dstP0 + 2 * k + 1] = ptsXy[ptsBase + 2 * (p0 + k) + 1];
+                allRads[ptCur + k] = rads[radsBase + p0 + k];
+            }
+        }
+        else {
+            for (let k = 0; k < m; k++) {
+                const srcK = p1 - 1 - k;
+                allPts[dstP0 + 2 * k] = ptsXy[ptsBase + 2 * srcK];
+                allPts[dstP0 + 2 * k + 1] = ptsXy[ptsBase + 2 * srcK + 1];
+                allRads[ptCur + k] = rads[radsBase + srcK];
+            }
+        }
+        const ptsOut = allPts.subarray(dstP0, dstP0 + m * 2);
+        const radsOut = allRads.subarray(ptCur, ptCur + m);
+        ptCur += m;
+        const c0 = cubOff[cubOffBase + idx];
+        const c1 = cubOff[cubOffBase + idx + 1];
+        const nc = c1 - c0;
+        const cubOut = new Array(nc);
+        if (!isRev) {
+            for (let k = 0; k < nc; k++) {
+                const o = cubBase + (c0 + k) * 10;
+                cubOut[k] = {
+                    p0: [cubics[o + 0], cubics[o + 1]],
+                    p1: [cubics[o + 2], cubics[o + 3]],
+                    p2: [cubics[o + 4], cubics[o + 5]],
+                    p3: [cubics[o + 6], cubics[o + 7]],
+                    r0: cubics[o + 8],
+                    r3: cubics[o + 9],
+                };
+            }
+        }
+        else {
+            for (let k = 0; k < nc; k++) {
+                const o = cubBase + (c1 - 1 - k) * 10;
+                cubOut[k] = {
+                    p0: [cubics[o + 6], cubics[o + 7]],
+                    p1: [cubics[o + 4], cubics[o + 5]],
+                    p2: [cubics[o + 2], cubics[o + 3]],
+                    p3: [cubics[o + 0], cubics[o + 1]],
+                    r0: cubics[o + 9],
+                    r3: cubics[o + 8],
+                };
+            }
+        }
+        dest.push({ layer, points: ptsOut, radii: radsOut, cubics: cubOut });
+    }
+}
+/** Zero-copy WASM-resident engraving pipeline: keeps fields & raw streamlines on the WASM linear heap. */
+export function engravePipelineWasm(wasm, gray, p) {
+    const { W, H } = p;
+    if (!Number.isInteger(W) || !Number.isInteger(H) || W <= 0 || H <= 0 || W * H > BV_MAX_PIXELS) {
+        throw new RangeError(`Invalid dimensions: ${W}x${H}`);
+    }
+    const N = W * H;
+    if (!gray || gray.length < N) {
+        throw new RangeError(`gray length ${gray?.length ?? 0} < ${N}`);
+    }
+    if (!Number.isInteger(p.maxPts) || p.maxPts < 64 || p.maxPts > MAX_PTS_CAP) {
+        throw new RangeError(`Invalid maxPts: ${p.maxPts}`);
+    }
+    if (!Number.isInteger(p.maxStrokes) || p.maxStrokes < 4 || p.maxStrokes > MAX_STROKES_CAP) {
+        throw new RangeError(`Invalid maxStrokes: ${p.maxStrokes}`);
+    }
+    if (!Number.isInteger(p.guideCount) || p.guideCount < 0) {
+        throw new RangeError(`Invalid guideCount: ${p.guideCount}`);
+    }
+    const guideCount = Math.min(16384, p.guideCount);
+    if (guideCount > 0 && (!p.guideSegs || p.guideSegs.length < guideCount * 6)) {
+        throw new RangeError(`guideSegs length ${p.guideSegs?.length ?? 0} < ${guideCount * 6}`);
+    }
+    if (!Number.isInteger(p.detailCount) || p.detailCount < 0) {
+        throw new RangeError(`Invalid detailCount: ${p.detailCount}`);
+    }
+    const detailCount = Math.min(16384, p.detailCount);
+    if (detailCount > 0 && (!p.detailSegs || p.detailSegs.length < detailCount * 6)) {
+        throw new RangeError(`detailSegs length ${p.detailSegs?.length ?? 0} < ${detailCount * 6}`);
+    }
+    const mark = wasm.bv_wasm_mark();
+    try {
+        const grayPtr = wasm.bv_wasm_alloc(N) >>> 0;
+        const txPtr = wasm.bv_wasm_alloc(N * 4) >>> 0;
+        const tyPtr = wasm.bv_wasm_alloc(N * 4) >>> 0;
+        const cohPtr = wasm.bv_wasm_alloc(N * 4) >>> 0;
+        const tonePtr = wasm.bv_wasm_alloc(N * 4) >>> 0;
+        new Uint8Array(wasm.memory.buffer, grayPtr, N).set(gray.subarray(0, N));
+        wasm.bv_compute_etf(grayPtr, W, H, p.sigmaGrad, p.sigmaTensor, p.flowStrength, p.baseAngleDeg, p.edgeBoost, txPtr, tyPtr, cohPtr, tonePtr);
+        if (guideCount > 0) {
+            const gMark = wasm.bv_wasm_mark();
+            const segsPtr = wasm.bv_wasm_alloc(guideCount * 24) >>> 0;
+            new Float32Array(wasm.memory.buffer).set(p.guideSegs.subarray(0, guideCount * 6), segsPtr >>> 2);
+            wasm.bv_apply_flow_guides(txPtr, tyPtr, cohPtr, W, H, segsPtr, guideCount);
+            wasm.bv_wasm_reset(gMark);
+        }
+        const useDetail = p.autoDetail > 0.001 || detailCount > 0;
+        let detailPtr = 0;
+        if (useDetail) {
+            detailPtr = wasm.bv_wasm_alloc(N * 4) >>> 0;
+            const dMark = wasm.bv_wasm_mark();
+            let dSegsPtr = 0;
+            if (detailCount > 0) {
+                dSegsPtr = wasm.bv_wasm_alloc(detailCount * 24) >>> 0;
+                new Float32Array(wasm.memory.buffer).set(p.detailSegs.subarray(0, detailCount * 6), dSegsPtr >>> 2);
+            }
+            wasm.bv_compute_detail_map(grayPtr, W, H, p.autoDetail, dSegsPtr, detailCount, detailPtr);
+            wasm.bv_wasm_reset(dMark);
+        }
+        if (p.invertTone) {
+            const f32Mem = new Float32Array(wasm.memory.buffer);
+            const tBase = tonePtr >>> 2;
+            for (let i = 0; i < N; i++) {
+                f32Mem[tBase + i] = Math.fround(1.0 - f32Mem[tBase + i]);
+            }
+        }
+        const strokes = [];
+        let rawPointCount = 0;
+        let unsortedTravelPx = 0.0;
+        let prevEndX = 0.0;
+        let prevEndY = 0.0;
+        let hasPrevStroke = false;
+        /* Trace crosshatch first (when enabled) so primary modulation knows exact crosshatch presence. */
+        let crXyPtr = 0;
+        let crOffPtr = 0;
+        let nCr = 0;
+        let totalCrPts = 0;
+        if (p.crossEnabled) {
+            const crTraceMark = wasm.bv_wasm_mark();
+            const tmpCrXy = wasm.bv_wasm_alloc(p.maxPts * 8) >>> 0;
+            const tmpCrOff = wasm.bv_wasm_alloc((p.maxStrokes + 1) * 4) >>> 0;
+            nCr = wasm.bv_trace_streamlines(txPtr, tyPtr, tonePtr, detailPtr, W, H, p.crossPitch, 0.60, p.stepPx, Math.max(4.0, p.crossPitch * 1.0), p.crossThresh, p.crossAngleDeg, p.maxPts, p.maxStrokes, tmpCrXy, tmpCrOff);
+            if (nCr > 0) {
+                totalCrPts = new Int32Array(wasm.memory.buffer)[(tmpCrOff >>> 2) + nCr];
+                rawPointCount += totalCrPts;
+                if (totalCrPts >= 3) {
+                    /* Compact crosshatch into tightly sized buffers before freeing scratch arena */
+                    const savedXy = new Float32Array(wasm.memory.buffer).slice(tmpCrXy >>> 2, (tmpCrXy >>> 2) + totalCrPts * 2);
+                    const savedOff = new Int32Array(wasm.memory.buffer).slice(tmpCrOff >>> 2, (tmpCrOff >>> 2) + nCr + 1);
+                    wasm.bv_wasm_reset(crTraceMark);
+                    crXyPtr = wasm.bv_wasm_alloc(totalCrPts * 8) >>> 0;
+                    crOffPtr = wasm.bv_wasm_alloc((nCr + 1) * 4) >>> 0;
+                    new Float32Array(wasm.memory.buffer).set(savedXy, crXyPtr >>> 2);
+                    new Int32Array(wasm.memory.buffer).set(savedOff, crOffPtr >>> 2);
+                }
+                else {
+                    nCr = 0;
+                    wasm.bv_wasm_reset(crTraceMark);
+                }
+            }
+            else {
+                wasm.bv_wasm_reset(crTraceMark);
+            }
+        }
+        const modulateAndSortLayer = (layer, rawXyPtr, rawOffPtr, nRaw, totalRawPts, layerPitch, stippleStr, minLenOut, auxCrXyPtr, auxCrOffPtr, auxNCr) => {
+            if (nRaw <= 0 || totalRawPts < 3)
+                return;
+            const modMark = wasm.bv_wasm_mark();
+            try {
+                const maxOutPts = Math.min(MAX_PTS_CAP, Math.max(1024, totalRawPts * 2 + nRaw * 4 + 1024));
+                const maxOutCubs = Math.min(MAX_CUBICS_CAP, Math.max(1024, totalRawPts + nRaw * 2 + 1024));
+                const maxOutStrokes = Math.min(MAX_STROKES_CAP, Math.max(256, Math.trunc(totalRawPts / 2) + nRaw + 256));
+                const outPtsPtr = wasm.bv_wasm_alloc(maxOutPts * 8) >>> 0;
+                const outRadsPtr = wasm.bv_wasm_alloc(maxOutPts * 4) >>> 0;
+                const outPtOffPtr = wasm.bv_wasm_alloc((maxOutStrokes + 1) * 4) >>> 0;
+                const outCubPtr = wasm.bv_wasm_alloc(maxOutCubs * 40) >>> 0;
+                const outCubOffPtr = wasm.bv_wasm_alloc((maxOutStrokes + 1) * 4) >>> 0;
+                const nOut = wasm.bv_modulate_and_fit(rawXyPtr, rawOffPtr, nRaw, auxCrXyPtr, auxCrOffPtr, auxNCr, p.crossPitch, tonePtr, detailPtr, W, H, layerPitch, p.pitch, layer === "crosshatch" ? 1 : 0, p.crossEnabled ? 1 : 0, p.crossThresh, p.crossStrength, p.gamma, stippleStr, p.toe, p.minRCut, minLenOut, p.curveTol, p.widthTol, maxOutPts, maxOutCubs, maxOutStrokes, outPtsPtr, outRadsPtr, outPtOffPtr, outCubPtr, outCubOffPtr);
+                if (nOut <= 0)
+                    return;
+                const startXyPtr = wasm.bv_wasm_alloc(nOut * 8) >>> 0;
+                const endXyPtr = wasm.bv_wasm_alloc(nOut * 8) >>> 0;
+                const orderPtr = wasm.bv_wasm_alloc(nOut * 4) >>> 0;
+                const revPtr = wasm.bv_wasm_alloc(nOut) >>> 0;
+                const f32Mem = new Float32Array(wasm.memory.buffer);
+                const i32Mem = new Int32Array(wasm.memory.buffer);
+                const ptsBase = outPtsPtr >>> 2;
+                const ptOffBase = outPtOffPtr >>> 2;
+                const sBase = startXyPtr >>> 2;
+                const eBase = endXyPtr >>> 2;
+                for (let i = 0; i < nOut; i++) {
+                    const a = i32Mem[ptOffBase + i];
+                    const b = i32Mem[ptOffBase + i + 1] - 1;
+                    const sx = f32Mem[ptsBase + 2 * a];
+                    const sy = f32Mem[ptsBase + 2 * a + 1];
+                    const ex = f32Mem[ptsBase + 2 * b];
+                    const ey = f32Mem[ptsBase + 2 * b + 1];
+                    f32Mem[sBase + 2 * i] = sx;
+                    f32Mem[sBase + 2 * i + 1] = sy;
+                    f32Mem[eBase + 2 * i] = ex;
+                    f32Mem[eBase + 2 * i + 1] = ey;
+                    if (hasPrevStroke) {
+                        unsortedTravelPx += Math.hypot(sx - prevEndX, sy - prevEndY);
+                    }
+                    prevEndX = ex;
+                    prevEndY = ey;
+                    hasPrevStroke = true;
+                }
+                wasm.bv_sort_strokes_tsp(startXyPtr, endXyPtr, nOut, orderPtr, revPtr);
+                const f32Final = new Float32Array(wasm.memory.buffer);
+                const i32Final = new Int32Array(wasm.memory.buffer);
+                const u8Final = new Uint8Array(wasm.memory.buffer);
+                unpackSortedLayerFromFlat(layer, nOut, f32Final, outPtsPtr >>> 2, f32Final, outRadsPtr >>> 2, i32Final, outPtOffPtr >>> 2, f32Final, outCubPtr >>> 2, i32Final, outCubOffPtr >>> 2, i32Final, orderPtr >>> 2, u8Final, revPtr, strokes);
+            }
+            finally {
+                wasm.bv_wasm_reset(modMark);
+            }
+        };
+        /* Primary layer: trace, modulate with exact crosshatch presence, TSP-sort, unpack, release scratch */
+        {
+            const priMark = wasm.bv_wasm_mark();
+            try {
+                const priXyPtr = wasm.bv_wasm_alloc(p.maxPts * 8) >>> 0;
+                const priOffPtr = wasm.bv_wasm_alloc((p.maxStrokes + 1) * 4) >>> 0;
+                const nPri = wasm.bv_trace_streamlines(txPtr, tyPtr, tonePtr, detailPtr, W, H, p.pitch, 0.60, p.stepPx, Math.max(4.0, p.pitch * 1.1), 0.0, 0.0, p.maxPts, p.maxStrokes, priXyPtr, priOffPtr);
+                if (nPri > 0) {
+                    const totalPriPts = new Int32Array(wasm.memory.buffer)[(priOffPtr >>> 2) + nPri];
+                    rawPointCount += totalPriPts;
+                    modulateAndSortLayer("primary", priXyPtr, priOffPtr, nPri, totalPriPts, p.pitch, p.stippleStrength, p.minLenPri, crXyPtr, crOffPtr, nCr);
+                }
+            }
+            finally {
+                wasm.bv_wasm_reset(priMark);
+            }
+        }
+        if (nCr > 0) {
+            modulateAndSortLayer("crosshatch", crXyPtr, crOffPtr, nCr, totalCrPts, p.crossPitch, 0.0, p.minLenCr, 0, 0, 0);
+        }
+        if (p.returnFields) {
+            const f32Out = new Float32Array(wasm.memory.buffer);
+            const tx = f32Out.slice(txPtr >>> 2, (txPtr >>> 2) + N);
+            const ty = f32Out.slice(tyPtr >>> 2, (tyPtr >>> 2) + N);
+            const coh = f32Out.slice(cohPtr >>> 2, (cohPtr >>> 2) + N);
+            const tone = f32Out.slice(tonePtr >>> 2, (tonePtr >>> 2) + N);
+            const detail = detailPtr ? f32Out.slice(detailPtr >>> 2, (detailPtr >>> 2) + N) : undefined;
+            return { strokes, rawPointCount, unsortedTravelPx, tx, ty, coh, tone, detail };
+        }
+        return { strokes, rawPointCount, unsortedTravelPx };
     }
     finally {
         wasm.bv_wasm_reset(mark);

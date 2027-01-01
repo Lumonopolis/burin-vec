@@ -1,4 +1,4 @@
-"""Comprehensive unit, CLI, exporter-hygiene, and 3-way parity tests (Python/C99 <-> 18 KB WASM <-> Pure TS)."""
+"""Comprehensive unit, CLI, exporter-hygiene, and 3-way parity tests (Python/C99 <-> <=32 KB WASM-SIMD128 <-> Pure TS)."""
 from __future__ import annotations
 
 import json
@@ -151,7 +151,7 @@ def test_cli_roundtrip_all_formats(tmp_path: Path) -> None:
 
 
 def test_three_way_parity_python_c99_wasm_ts(tmp_path: Path) -> None:
-    """Verify exact 3-way parity between Python/C99, 18 KB WASM, and Pure-TS core + byte-identical exporters."""
+    """Verify exact 3-way parity between Python/C99, <=32 KB WASM-SIMD128, and Pure-TS core + byte-identical exporters."""
     gray = _make_sphere(160, 120)
     res_py = engrave_image(gray, pitch_px=6.0, return_fields=True)
     raw_bin = tmp_path / "sphere_160x120.raw"

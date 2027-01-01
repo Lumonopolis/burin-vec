@@ -5,6 +5,7 @@ import {
   computeEtfTs,
   computeEtfWasm,
   engraveImage,
+  engravePipelineWasm,
   estimateVcarveStats,
   exportPlotterSvg,
   exportRibbonSvg,
@@ -12,7 +13,11 @@ import {
   exportVcarveGcode,
   fitCubicsWasm,
   getControllerExtension,
+  getLoadedWasmByteLength,
   loadBurinWasm,
+  modulateAndFitTs,
+  sortStrokesTspTs,
+  traceStreamlinesTs,
   traceStreamlinesWasm,
 } from "../dist/index.js";
 
@@ -38,8 +43,9 @@ function makeSphereGray(W: number, H: number): Uint8Array {
   return out;
 }
 
-test("18 KB WASM loads freestanding and matches pure TS bit-closely", async () => {
+test("<= 32 KB WASM-SIMD128 loads freestanding and matches pure TS to 0 ULP", async () => {
   const wasm = await loadBurinWasm();
+  assert.ok(getLoadedWasmByteLength() > 0 && getLoadedWasmByteLength() <= 32768, `WASM exceeds 32 KB cap: ${getLoadedWasmByteLength()}`);
   const W = 160;
   const H = 120;
   const gray = makeSphereGray(W, H);
@@ -134,6 +140,134 @@ test("boundary safety, XSS escaping, and NaN/zero-dim guards", async () => {
   assert.throws(() => computeDetailMapWasm(wasm, new Uint8Array(10), 16, 16, 0.5, null, 0), RangeError);
   assert.throws(() => computeDetailMapWasm(wasm, null, 16, 16, 0, new Float32Array(4), 1), RangeError);
   assert.throws(() => engraveImage(new Uint8Array(10), 100, 100), RangeError);
+
+  // Adversarial rawOffsets (negative/decreasing/OOB) must safely return 0 strokes in TS & WASM
+  const badMod = modulateAndFitTs(
+    new Float32Array(8),
+    new Int32Array([0, -1]),
+    1,
+    null,
+    null,
+    0,
+    6.0,
+    f,
+    null,
+    16,
+    16,
+    6.0,
+    6.0,
+    false,
+    false,
+    0.5,
+    0.7,
+    1.0,
+    0.0,
+    0.025,
+    0.1,
+    4.0,
+    0.65,
+    0.2,
+    64,
+    64,
+    16,
+  );
+  assert.equal(badMod.count, 0);
+  // Huge/NaN rawXy coords passed directly to modulateAndFitTs must never OOB/trap or emit NaN cubics
+  const oobMod = modulateAndFitTs(
+    new Float32Array([1e20, -1e20, Number.NaN, 5.0, 8.0, 8.0, 1e20, 0.0, 0.0, 1e20, -1e20, 0.0]),
+    new Int32Array([0, 3, 6]),
+    2,
+    null,
+    null,
+    0,
+    6.0,
+    new Float32Array(16 * 16).fill(0.5),
+    null,
+    16,
+    16,
+    6.0,
+    6.0,
+    false,
+    false,
+    0.5,
+    0.7,
+    1.0,
+    0.0,
+    0.025,
+    0.1,
+    4.0,
+    0.65,
+    0.2,
+    64,
+    64,
+    16,
+  );
+  assert.ok(oobMod.count >= 0);
+  for (let i = 0; i < oobMod.outCubics.length; i++) {
+    assert.ok(Number.isFinite(oobMod.outCubics[i]), `Non-finite cubic emitted: ${oobMod.outCubics[i]}`);
+  }
+  const emptyTsp = sortStrokesTspTs(new Float32Array(0), new Float32Array(0), 0);
+  assert.equal(emptyTsp.order.length, 0);
+
+  // Regression: engravePipelineWasm must validate dims, buffers, caps & guide/detail counts against wraparound
+  const basePipelineParams = {
+    W: 16,
+    H: 16,
+    sigmaGrad: 1.4,
+    sigmaTensor: 3.2,
+    flowStrength: 0.88,
+    baseAngleDeg: -22,
+    edgeBoost: 0.18,
+    guideSegs: new Float32Array(0),
+    guideCount: 0,
+    autoDetail: 0,
+    detailSegs: new Float32Array(0),
+    detailCount: 0,
+    invertTone: false,
+    pitch: 6.0,
+    stepPx: 2.0,
+    crossEnabled: false,
+    crossPitch: 7.32,
+    crossAngleDeg: 62,
+    crossThresh: 0.5,
+    crossStrength: 0.72,
+    gamma: 1.0,
+    stippleStrength: 0,
+    toe: 0.025,
+    minRCut: 0.1,
+    minLenPri: 4.0,
+    minLenCr: 4.0,
+    curveTol: 0.65,
+    widthTol: 0.2,
+    maxPts: 256,
+    maxStrokes: 64,
+    returnFields: false,
+  };
+  assert.throws(() => engravePipelineWasm(wasm, new Uint8Array(256), { ...basePipelineParams, guideCount: 178956971 }), RangeError);
+  assert.throws(() => engravePipelineWasm(wasm, new Uint8Array(256), { ...basePipelineParams, detailCount: 178956971 }), RangeError);
+  assert.throws(() => engravePipelineWasm(wasm, new Uint8Array(100), basePipelineParams), RangeError);
+  assert.throws(() => engravePipelineWasm(wasm, new Uint8Array(256), { ...basePipelineParams, W: 0 }), RangeError);
+  assert.throws(() => engravePipelineWasm(wasm, new Uint8Array(256), { ...basePipelineParams, maxPts: 10 }), RangeError);
+  assert.throws(() => engravePipelineWasm(wasm, new Uint8Array(256), { ...basePipelineParams, maxStrokes: 2 }), RangeError);
+
+  // Regression: 0-ULP boundary parity in sampleAlignedDir when seeds land in (W-1-1e-3, W-1)
+  const bW = 10, bH = 10;
+  const bTx = new Float32Array(bW * bH), bTy = new Float32Array(bW * bH), bTone = new Float32Array(bW * bH).fill(0.9);
+  for (let y = 0; y < bH; y++) {
+    for (let x = 0; x < bW; x++) {
+      const a = 0.2 + 0.13 * x + 0.09 * y;
+      bTx[y * bW + x] = Math.fround(Math.cos(a));
+      bTy[y * bW + x] = Math.fround(Math.sin(a));
+    }
+  }
+  const bPitch = Math.fround(1.9999 / 1.15);
+  const trBW = traceStreamlinesWasm(wasm, bTx, bTy, bTone, null, bW, bH, bPitch, 0.62, 1.0, 2.0, 0.5, 0.0, 4096, 256);
+  const trBT = traceStreamlinesTs(bTx, bTy, bTone, null, bW, bH, bPitch, 0.62, 1.0, 2.0, 0.5, 0.0, 4096, 256);
+  assert.ok(trBW.count > 0);
+  assert.equal(trBW.count, trBT.count);
+  const usedBPts = trBW.outOffsets[trBW.count];
+  assert.deepEqual(Array.from(trBW.outOffsets), Array.from(trBT.outOffsets.subarray(0, trBT.count + 1)));
+  assert.deepEqual(Array.from(trBW.outXy), Array.from(trBT.outXy.subarray(0, usedBPts * 2)));
 
   // Regression: huge finite coordinates in FlowGuide / DetailBrush must never trap WASM or wrap TS |0
   const baseFields = engraveImage(gray, 96, 96, { pitchPx: 6.0, returnFields: true, backend: "wasm" });

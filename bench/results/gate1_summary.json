@@ -1,19 +1,19 @@
 {
   "mean": {
-    "tone_rmse_bv": 0.0554,
-    "tone_rmse_uniform": 0.1628,
+    "tone_rmse_bv": 0.0495,
+    "tone_rmse_uniform": 0.1717,
     "tone_rmse_horiz": 0.0941,
     "tone_rmse_concentric": 0.0634,
-    "ssim_bv": 0.9465,
-    "ssim_uniform": 0.8501,
+    "ssim_bv": 0.9577,
+    "ssim_uniform": 0.8276,
     "ssim_horiz": 0.9238,
     "ssim_concentric": 0.9664,
-    "align_cos_bv": 0.718,
+    "align_cos_bv": 0.7253,
     "align_cos_horiz": 0.4509,
     "align_cos_concentric": 0.6513,
-    "pitch_cv_bv": 0.2,
-    "cubic_compression_bv": 49.11,
-    "tsp_savings_pct_bv": 88.0,
+    "pitch_cv_bv": 0.194,
+    "cubic_compression_bv": 33.38,
+    "tsp_savings_pct_bv": 88.9,
     "all_gcode_valid": true,
     "total_collapses": 0
   },
@@ -32,7 +32,7 @@
         "tsp_savings_pct": 99.1,
         "gcode_ok": true,
         "gcode_moves": 160,
-        "ms": 25.0
+        "ms": 5.3
       },
       "concentric": {
         "tone_rmse": 0.057,
@@ -46,35 +46,35 @@
         "tsp_savings_pct": 93.3,
         "gcode_ok": true,
         "gcode_moves": 3892,
-        "ms": 19.1
+        "ms": 6.7
       },
       "uniform": {
-        "tone_rmse": 0.2095,
-        "ssim": 0.8354,
+        "tone_rmse": 0.214,
+        "ssim": 0.8381,
         "align_cos": 0.3746,
-        "pitch_cv": 0.0124,
+        "pitch_cv": 0.0382,
         "collapse": 0,
         "n_strokes": 182,
-        "n_cubics": 332,
-        "cubic_compression": 133.3,
-        "tsp_savings_pct": 97.2,
+        "n_cubics": 269,
+        "cubic_compression": 110.59,
+        "tsp_savings_pct": 97.1,
         "gcode_ok": true,
         "gcode_moves": 182,
-        "ms": 178.0
+        "ms": 14.7
       },
       "bv": {
-        "tone_rmse": 0.0495,
-        "ssim": 0.9022,
+        "tone_rmse": 0.0632,
+        "ssim": 0.8911,
         "align_cos": 0.3746,
-        "pitch_cv": 0.0124,
+        "pitch_cv": 0.0382,
         "collapse": 0,
         "n_strokes": 182,
-        "n_cubics": 332,
-        "cubic_compression": 133.3,
-        "tsp_savings_pct": 97.2,
+        "n_cubics": 269,
+        "cubic_compression": 110.59,
+        "tsp_savings_pct": 97.1,
         "gcode_ok": true,
-        "gcode_moves": 514,
-        "ms": 180.1
+        "gcode_moves": 451,
+        "ms": 15.1
       }
     },
     {
@@ -91,7 +91,7 @@
         "tsp_savings_pct": 98.7,
         "gcode_ok": true,
         "gcode_moves": 413,
-        "ms": 17.2
+        "ms": 4.7
       },
       "concentric": {
         "tone_rmse": 0.0554,
@@ -105,35 +105,35 @@
         "tsp_savings_pct": 90.6,
         "gcode_ok": true,
         "gcode_moves": 1912,
-        "ms": 23.5
+        "ms": 8.4
       },
       "uniform": {
-        "tone_rmse": 0.1541,
-        "ssim": 0.8919,
-        "align_cos": 0.7374,
-        "pitch_cv": 0.2033,
+        "tone_rmse": 0.1559,
+        "ssim": 0.8615,
+        "align_cos": 0.7637,
+        "pitch_cv": 0.2488,
         "collapse": 0,
-        "n_strokes": 161,
-        "n_cubics": 633,
-        "cubic_compression": 52.38,
-        "tsp_savings_pct": 87.0,
+        "n_strokes": 178,
+        "n_cubics": 723,
+        "cubic_compression": 31.04,
+        "tsp_savings_pct": 87.1,
         "gcode_ok": true,
-        "gcode_moves": 161,
-        "ms": 175.5
+        "gcode_moves": 178,
+        "ms": 19.0
       },
       "bv": {
-        "tone_rmse": 0.0506,
-        "ssim": 0.9576,
-        "align_cos": 0.7374,
-        "pitch_cv": 0.2033,
+        "tone_rmse": 0.0501,
+        "ssim": 0.9694,
+        "align_cos": 0.7637,
+        "pitch_cv": 0.2488,
         "collapse": 0,
-        "n_strokes": 161,
-        "n_cubics": 633,
-        "cubic_compression": 52.38,
-        "tsp_savings_pct": 87.0,
+        "n_strokes": 178,
+        "n_cubics": 723,
+        "cubic_compression": 31.04,
+        "tsp_savings_pct": 87.1,
         "gcode_ok": true,
-        "gcode_moves": 1317,
-        "ms": 177.7
+        "gcode_moves": 1343,
+        "ms": 19.2
       }
     },
     {
@@ -150,7 +150,7 @@
         "tsp_savings_pct": 99.1,
         "gcode_ok": true,
         "gcode_moves": 939,
-        "ms": 18.4
+        "ms": 7.4
       },
       "concentric": {
         "tone_rmse": 0.0618,
@@ -164,35 +164,35 @@
         "tsp_savings_pct": 90.9,
         "gcode_ok": true,
         "gcode_moves": 4284,
-        "ms": 25.0
+        "ms": 11.2
       },
       "uniform": {
-        "tone_rmse": 0.2501,
-        "ssim": 0.6827,
-        "align_cos": 0.6463,
-        "pitch_cv": 0.2399,
+        "tone_rmse": 0.2478,
+        "ssim": 0.6797,
+        "align_cos": 0.6381,
+        "pitch_cv": 0.2303,
         "collapse": 0,
-        "n_strokes": 571,
-        "n_cubics": 1889,
-        "cubic_compression": 21.61,
-        "tsp_savings_pct": 85.4,
+        "n_strokes": 585,
+        "n_cubics": 2241,
+        "cubic_compression": 12.57,
+        "tsp_savings_pct": 86.0,
         "gcode_ok": true,
-        "gcode_moves": 571,
-        "ms": 262.4
+        "gcode_moves": 585,
+        "ms": 31.5
       },
       "bv": {
-        "tone_rmse": 0.066,
-        "ssim": 0.9001,
-        "align_cos": 0.6463,
-        "pitch_cv": 0.2399,
+        "tone_rmse": 0.049,
+        "ssim": 0.933,
+        "align_cos": 0.6381,
+        "pitch_cv": 0.2303,
         "collapse": 0,
-        "n_strokes": 571,
-        "n_cubics": 1889,
-        "cubic_compression": 21.61,
-        "tsp_savings_pct": 85.4,
+        "n_strokes": 585,
+        "n_cubics": 2241,
+        "cubic_compression": 12.57,
+        "tsp_savings_pct": 86.0,
         "gcode_ok": true,
-        "gcode_moves": 5303,
-        "ms": 267.7
+        "gcode_moves": 4913,
+        "ms": 29.2
       }
     },
     {
@@ -209,13 +209,13 @@
         "tsp_savings_pct": 99.1,
         "gcode_ok": true,
         "gcode_moves": 512,
-        "ms": 14.0
+        "ms": 9.9
       },
       "concentric": {
         "tone_rmse": 0.0639,
         "ssim": 0.9852,
         "align_cos": 0.5817,
-        "pitch_cv": 0.0478,
+        "pitch_cv": 0.0481,
         "collapse": 0,
         "n_strokes": 140,
         "n_cubics": 1150,
@@ -223,35 +223,35 @@
         "tsp_savings_pct": 92.5,
         "gcode_ok": true,
         "gcode_moves": 1986,
-        "ms": 22.2
+        "ms": 12.9
       },
       "uniform": {
-        "tone_rmse": 0.1163,
-        "ssim": 0.9379,
-        "align_cos": 0.67,
-        "pitch_cv": 0.2206,
+        "tone_rmse": 0.1841,
+        "ssim": 0.862,
+        "align_cos": 0.6858,
+        "pitch_cv": 0.2117,
         "collapse": 0,
-        "n_strokes": 211,
-        "n_cubics": 803,
-        "cubic_compression": 45.78,
-        "tsp_savings_pct": 81.7,
+        "n_strokes": 394,
+        "n_cubics": 1245,
+        "cubic_compression": 20.0,
+        "tsp_savings_pct": 90.1,
         "gcode_ok": true,
-        "gcode_moves": 210,
-        "ms": 213.1
+        "gcode_moves": 392,
+        "ms": 25.4
       },
       "bv": {
-        "tone_rmse": 0.0658,
-        "ssim": 0.9733,
-        "align_cos": 0.67,
-        "pitch_cv": 0.2206,
+        "tone_rmse": 0.0333,
+        "ssim": 0.9809,
+        "align_cos": 0.6858,
+        "pitch_cv": 0.2117,
         "collapse": 0,
-        "n_strokes": 211,
-        "n_cubics": 803,
-        "cubic_compression": 45.78,
-        "tsp_savings_pct": 81.7,
+        "n_strokes": 394,
+        "n_cubics": 1245,
+        "cubic_compression": 20.0,
+        "tsp_savings_pct": 90.1,
         "gcode_ok": true,
-        "gcode_moves": 1985,
-        "ms": 193.5
+        "gcode_moves": 2421,
+        "ms": 24.9
       }
     },
     {
@@ -268,7 +268,7 @@
         "tsp_savings_pct": 99.1,
         "gcode_ok": true,
         "gcode_moves": 918,
-        "ms": 17.2
+        "ms": 8.5
       },
       "concentric": {
         "tone_rmse": 0.0613,
@@ -282,35 +282,35 @@
         "tsp_savings_pct": 90.9,
         "gcode_ok": true,
         "gcode_moves": 1934,
-        "ms": 28.2
+        "ms": 10.3
       },
       "uniform": {
-        "tone_rmse": 0.1829,
-        "ssim": 0.7371,
-        "align_cos": 0.944,
-        "pitch_cv": 0.2648,
+        "tone_rmse": 0.1851,
+        "ssim": 0.6772,
+        "align_cos": 0.9581,
+        "pitch_cv": 0.2471,
         "collapse": 0,
-        "n_strokes": 715,
-        "n_cubics": 2002,
-        "cubic_compression": 19.9,
-        "tsp_savings_pct": 87.4,
+        "n_strokes": 733,
+        "n_cubics": 2355,
+        "cubic_compression": 11.53,
+        "tsp_savings_pct": 87.7,
         "gcode_ok": true,
-        "gcode_moves": 715,
-        "ms": 295.6
+        "gcode_moves": 733,
+        "ms": 30.8
       },
       "bv": {
-        "tone_rmse": 0.0503,
-        "ssim": 0.9594,
-        "align_cos": 0.944,
-        "pitch_cv": 0.2648,
+        "tone_rmse": 0.0502,
+        "ssim": 0.9669,
+        "align_cos": 0.9581,
+        "pitch_cv": 0.2471,
         "collapse": 0,
-        "n_strokes": 715,
-        "n_cubics": 2002,
-        "cubic_compression": 19.9,
-        "tsp_savings_pct": 87.4,
+        "n_strokes": 733,
+        "n_cubics": 2355,
+        "cubic_compression": 11.53,
+        "tsp_savings_pct": 87.7,
         "gcode_ok": true,
-        "gcode_moves": 3953,
-        "ms": 283.8
+        "gcode_moves": 4459,
+        "ms": 26.8
       }
     },
     {
@@ -327,7 +327,7 @@
         "tsp_savings_pct": 99.1,
         "gcode_ok": true,
         "gcode_moves": 641,
-        "ms": 17.7
+        "ms": 6.3
       },
       "concentric": {
         "tone_rmse": 0.0581,
@@ -341,35 +341,35 @@
         "tsp_savings_pct": 90.9,
         "gcode_ok": true,
         "gcode_moves": 3066,
-        "ms": 29.6
+        "ms": 9.6
       },
       "uniform": {
-        "tone_rmse": 0.1474,
-        "ssim": 0.8564,
-        "align_cos": 0.8159,
-        "pitch_cv": 0.2387,
+        "tone_rmse": 0.1481,
+        "ssim": 0.8492,
+        "align_cos": 0.8233,
+        "pitch_cv": 0.2336,
         "collapse": 0,
-        "n_strokes": 488,
-        "n_cubics": 1591,
-        "cubic_compression": 21.92,
-        "tsp_savings_pct": 87.0,
+        "n_strokes": 503,
+        "n_cubics": 1786,
+        "cubic_compression": 13.63,
+        "tsp_savings_pct": 86.9,
         "gcode_ok": true,
-        "gcode_moves": 488,
-        "ms": 238.3
+        "gcode_moves": 503,
+        "ms": 24.1
       },
       "bv": {
-        "tone_rmse": 0.0539,
-        "ssim": 0.9445,
-        "align_cos": 0.8159,
-        "pitch_cv": 0.2387,
+        "tone_rmse": 0.0366,
+        "ssim": 0.968,
+        "align_cos": 0.8233,
+        "pitch_cv": 0.2336,
         "collapse": 0,
-        "n_strokes": 488,
-        "n_cubics": 1591,
-        "cubic_compression": 21.92,
-        "tsp_savings_pct": 87.0,
+        "n_strokes": 503,
+        "n_cubics": 1786,
+        "cubic_compression": 13.63,
+        "tsp_savings_pct": 86.9,
         "gcode_ok": true,
-        "gcode_moves": 2852,
-        "ms": 235.5
+        "gcode_moves": 2982,
+        "ms": 23.3
       }
     },
     {
@@ -386,7 +386,7 @@
         "tsp_savings_pct": 99.1,
         "gcode_ok": true,
         "gcode_moves": 911,
-        "ms": 18.8
+        "ms": 6.2
       },
       "concentric": {
         "tone_rmse": 0.0569,
@@ -400,35 +400,35 @@
         "tsp_savings_pct": 90.9,
         "gcode_ok": true,
         "gcode_moves": 1825,
-        "ms": 24.7
+        "ms": 9.5
       },
       "uniform": {
-        "tone_rmse": 0.0874,
-        "ssim": 0.9488,
-        "align_cos": 0.8901,
-        "pitch_cv": 0.2257,
+        "tone_rmse": 0.0847,
+        "ssim": 0.9407,
+        "align_cos": 0.9024,
+        "pitch_cv": 0.1954,
         "collapse": 0,
-        "n_strokes": 244,
-        "n_cubics": 830,
-        "cubic_compression": 40.79,
-        "tsp_savings_pct": 82.3,
+        "n_strokes": 263,
+        "n_cubics": 883,
+        "cubic_compression": 26.36,
+        "tsp_savings_pct": 80.8,
         "gcode_ok": true,
-        "gcode_moves": 244,
-        "ms": 203.9
+        "gcode_moves": 263,
+        "ms": 19.6
       },
       "bv": {
-        "tone_rmse": 0.0528,
-        "ssim": 0.9771,
-        "align_cos": 0.8901,
-        "pitch_cv": 0.2257,
+        "tone_rmse": 0.0475,
+        "ssim": 0.9897,
+        "align_cos": 0.9024,
+        "pitch_cv": 0.1954,
         "collapse": 0,
-        "n_strokes": 244,
-        "n_cubics": 830,
-        "cubic_compression": 40.79,
-        "tsp_savings_pct": 82.3,
+        "n_strokes": 263,
+        "n_cubics": 883,
+        "cubic_compression": 26.36,
+        "tsp_savings_pct": 80.8,
         "gcode_ok": true,
-        "gcode_moves": 1996,
-        "ms": 196.8
+        "gcode_moves": 1907,
+        "ms": 18.8
       }
     },
     {
@@ -445,7 +445,7 @@
         "tsp_savings_pct": 99.3,
         "gcode_ok": true,
         "gcode_moves": 1375,
-        "ms": 48.7
+        "ms": 17.4
       },
       "concentric": {
         "tone_rmse": 0.0926,
@@ -459,35 +459,35 @@
         "tsp_savings_pct": 97.5,
         "gcode_ok": true,
         "gcode_moves": 5025,
-        "ms": 101.9
+        "ms": 34.1
       },
       "uniform": {
-        "tone_rmse": 0.1544,
-        "ssim": 0.911,
-        "align_cos": 0.666,
-        "pitch_cv": 0.1943,
+        "tone_rmse": 0.1536,
+        "ssim": 0.9126,
+        "align_cos": 0.656,
+        "pitch_cv": 0.1472,
         "collapse": 0,
-        "n_strokes": 657,
-        "n_cubics": 2452,
-        "cubic_compression": 57.2,
-        "tsp_savings_pct": 96.1,
+        "n_strokes": 642,
+        "n_cubics": 2803,
+        "cubic_compression": 41.33,
+        "tsp_savings_pct": 95.5,
         "gcode_ok": true,
-        "gcode_moves": 657,
-        "ms": 962.7
+        "gcode_moves": 642,
+        "ms": 138.1
       },
       "bv": {
-        "tone_rmse": 0.0542,
-        "ssim": 0.9575,
-        "align_cos": 0.666,
-        "pitch_cv": 0.1943,
+        "tone_rmse": 0.066,
+        "ssim": 0.9625,
+        "align_cos": 0.656,
+        "pitch_cv": 0.1472,
         "collapse": 0,
-        "n_strokes": 657,
-        "n_cubics": 2452,
-        "cubic_compression": 57.2,
-        "tsp_savings_pct": 96.1,
+        "n_strokes": 642,
+        "n_cubics": 2803,
+        "cubic_compression": 41.33,
+        "tsp_savings_pct": 95.5,
         "gcode_ok": true,
-        "gcode_moves": 2885,
-        "ms": 916.3
+        "gcode_moves": 3334,
+        "ms": 140.9
       }
     }
   ],
@@ -496,31 +496,31 @@
       "name": "lincoln_1863",
       "width": 800,
       "height": 960,
-      "tone_rmse": 0.0633,
-      "ssim": 0.882,
-      "strokes": 1534,
-      "cubics": 7917,
-      "ms": 543.3
+      "tone_rmse": 0.0429,
+      "ssim": 0.9218,
+      "strokes": 1601,
+      "cubics": 7647,
+      "ms": 82.0
     },
     {
       "name": "pearl_earring_vermeer",
       "width": 800,
       "height": 940,
-      "tone_rmse": 0.0678,
-      "ssim": 0.7724,
-      "strokes": 1402,
-      "cubics": 8165,
-      "ms": 671.9
+      "tone_rmse": 0.0587,
+      "ssim": 0.8154,
+      "strokes": 1450,
+      "cubics": 7118,
+      "ms": 86.2
     },
     {
       "name": "statue_of_liberty",
       "width": 760,
       "height": 960,
-      "tone_rmse": 0.048,
-      "ssim": 0.9315,
-      "strokes": 1336,
-      "cubics": 5758,
-      "ms": 673.8
+      "tone_rmse": 0.0326,
+      "ssim": 0.9555,
+      "strokes": 1319,
+      "cubics": 5138,
+      "ms": 66.6
     }
   ]
 }
